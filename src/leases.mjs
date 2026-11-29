@@ -12,6 +12,13 @@ export function claim(state, role, worker, now, ttl=60000, maxAttempts=3) {
   }
   const task=state.tasks.find(t=>t.role===role && t.state==='queued' && t.attempts<(t.attemptLimit??(Object.hasOwn(state.specs??{},t.id)?state.specs[t.id].limits.maxAttempts:maxAttempts)) && (t.deps??[]).every(id=>state.tasks.some(d=>d.id===id&&d.state==='accepted')));
   if(!task)return null;
+  // A new attempt resolves the prior current failure; retain its old identity
+  // before assigning the replacement attempt. Queued/blocked failures stay current.
+  if(Object.hasOwn(task,'failure')){
+    task.failureHistory??=[];
+    task.failureHistory.push({failure:structuredClone(task.failure),resolvedAt:now,attemptId:task.attemptId});
+    delete task.failure;
+  }
   Object.assign(task,{state:'running',attemptLimit:task.attemptLimit??(Object.hasOwn(state.specs??{},task.id)?state.specs[task.id].limits.maxAttempts:maxAttempts),worker,attemptId:randomUUID(),token:randomUUID(),expiresAt:now+ttl,attempts:task.attempts+1});
   startAttempt(state,task,'execution',worker,task.token,now);
   return structuredClone(task);

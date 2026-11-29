@@ -1,0 +1,115 @@
+name: P3 independent closeout
+on:
+  push:
+    branches: ['coord/p3-closeout-v1']
+permissions:
+  contents: read
+concurrency:
+  group: p3-closeout-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      OLLAMA_NO_CLOUD: '1'
+      OLLAMA_NUM_PARALLEL: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Component and process recovery regression
+        run: npm test
+      - name: Prepare bounded Docker runtime
+        run: |
+          mkdir -p "$RUNNER_TEMP/p3-closeout"
+          echo "P3_STATE_DIR=$RUNNER_TEMP/p3-closeout" >> "$GITHUB_ENV"
+          docker pull node:22-alpine
+          REF=$(docker image inspect --format '{{index .RepoDigests 0}}' node:22-alpine)
+          echo "P3_IMAGE_DIGEST=${REF#*@}" >> "$GITHUB_ENV"
+      - name: Real Docker orphan and unrelated-container controls
+        run: node --test test/sandbox.integration.test.mjs
+        env:
+          FACTORY_DOCKER_TEST: '1'
+      - name: Retrieve original immutable P3 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 45899931096
+          name: p3-live-crash-evidence
+          path: ${{ runner.temp }}/p3-original
+      - name: Independently accept original exact patches
+        run: |
+          FILE="$RUNNER_TEMP/p3-original/evidence.json"
+          IMAGE=$(node -e 'const e=require(process.argv[1]);if(!/^sha256:[a-f0-9]{64}$/.test(e.imageDigest))process.exit(1);console.log(e.imageDigest)' "$FILE")
+          docker pull "node@$IMAGE"
+          node scripts/p3-independent-acceptance.mjs "$FILE" "$P3_STATE_DIR/f-retained"
+      - name: Install pinned local inference runtime and verify model digest
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama"
+          curl -fL --retry 2 --max-time 300 --silent --show-error https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf  $RUNNER_TEMP/ollama.tar.zst" | sha256sum --check
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' --exclude='lib/ollama/rocm*'
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+          OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$RUNNER_TEMP/ollama-models" "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:11434/api/version; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:11434/api/version
+          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:1.5b
+          node --input-type=module -e 'const r=await fetch("http://127.0.0.1:11434/api/tags");if(!r.ok)throw Error("metadata unavailable");const t=await r.json();if(!t.models.some(m=>m.name==="qwen2.5-coder:1.5b"&&m.digest==="d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668"))throw Error("model digest changed");'
+      - name: Real overlapping model requests and generation interruption
+        run: node scripts/p3-closeout-live.mjs
+      - name: Independent acceptance of both fresh repairs
+        run: node scripts/p3-independent-acceptance.mjs "$P3_STATE_DIR/evidence.json" "$P3_STATE_DIR/f-acceptance" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-closeout-checkpoint
+          path: ${{ runner.temp }}/p3-closeout/
+          retention-days: 14
+  delivery:
+    needs: live
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: p3-closeout-checkpoint
+          path: ${{ runner.temp }}/p3-closeout
+      - name: Restore exact sandbox image and durable state
+        run: |
+          echo "P3_STATE_DIR=$RUNNER_TEMP/p3-closeout" >> "$GITHUB_ENV"
+          FILE="$RUNNER_TEMP/p3-closeout/evidence.json"
+          IMAGE=$(node -e 'const e=require(process.argv[1]);if(!/^sha256:[a-f0-9]{64}$/.test(e.imageDigest))process.exit(1);console.log(e.imageDigest)' "$FILE")
+          docker pull "node@$IMAGE"
+      - name: Deliver both repairs, inject real delivery crashes and verify exact PR heads
+        run: node scripts/p3-closeout-delivery.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p3-closeout-delivery-evidence
+          path: ${{ runner.temp }}/p3-closeout/
+          retention-days: 14
