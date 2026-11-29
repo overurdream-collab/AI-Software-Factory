@@ -55,6 +55,11 @@ export function finishDelivery(state,key,token,now,result){
  if(!result||!['pending','blocked','delivered'].includes(result.state))throw Error('invalid delivery result');
  if(result.state==='delivered'&&(!oid(result.commitSha)||result.checkedCommit!==result.commitSha||!Number.isSafeInteger(result.prNumber)||result.prNumber<1||!result.prUrl||!Array.isArray(result.checkRunIds)||!result.checkRunIds.length))throw Error('missing delivery evidence');
  for(const k of ['state','repository','branch','commitSha','prNumber','prUrl','checkedCommit','checkRunIds','failure'])if(own(result,k))d[k]=structuredClone(result[k]);
+ // A successful retry must not expose an earlier failure as current.
+ if(result.state==='delivered'){
+  if(own(d,'failure')){d.failureHistory??=[];d.failureHistory.push({failure:structuredClone(d.failure),resolvedAt:now});}
+  delete d.failure;
+ }
  delete d.owner;delete d.token;delete d.expiresAt;
 }
 export function startAttempt(state,t,phase,owner,token,now){
