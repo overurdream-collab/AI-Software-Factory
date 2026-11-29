@@ -1,1 +1,1 @@
-export const sum = values => values[0] ?? 0;
+export const sum = values => values.length === 0 ? 0 : values.reduce((acc, val) => acc + val, 0);
