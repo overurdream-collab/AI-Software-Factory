@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "kind": "acceptance",
+  "verifierId": "p3-independent-F",
+  "startedAt": 1795983053491,
+  "finishedAt": 1795983054266,
+  "taskId": "sum",
+  "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+  "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+  "repository": "overurdream-collab/AI-Software-Factory",
+  "patchSha256": "a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294",
+  "candidateTree": "a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0",
+  "model": "qwen2.5-coder:1.5b",
+  "modelDigest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+  "planSha256": "698024f631ca3eca5b93a3c7d44d0c33363996356548742944d0d8580b6e2664",
+  "testedCommit": "fabffe6b52b9478943e7e41a979c206997b1004b",
+  "commands": [
+    {
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "checks.test.mjs"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "status": "passed"
+    }
+  ],
+  "tests": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "logs": [
+    {
+      "ref": "/home/runner/work/_temp/p3-closeout/f-head-acceptance/sum-candidate.stdout.log",
+      "sha256": "24607ac3116fc370b32aab2a9ff7a284b115599dc3754bad11e7f66d0829d444"
+    },
+    {
+      "ref": "/home/runner/work/_temp/p3-closeout/f-head-acceptance/sum-candidate.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "runtime": "docker",
+  "baseline": {
+    "exitCode": 1,
+    "tests": {
+      "tests": 10,
+      "pass": 3,
+      "fail": 7,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "passed": false
+    },
+    "logs": {
+      "stdout": {
+        "file": "sum-baseline.stdout.log",
+        "sha256": "e4977b15523700e5988bd7219f09a66531779acb0b804e3166c5ca60f82901f8"
+      },
+      "stderr": {
+        "file": "sum-baseline.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "candidate": {
+    "exitCode": 0,
+    "tests": {
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "passed": true
+    },
+    "logs": {
+      "stdout": {
+        "file": "sum-candidate.stdout.log",
+        "sha256": "24607ac3116fc370b32aab2a9ff7a284b115599dc3754bad11e7f66d0829d444"
+      },
+      "stderr": {
+        "file": "sum-candidate.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "passed": true
+}

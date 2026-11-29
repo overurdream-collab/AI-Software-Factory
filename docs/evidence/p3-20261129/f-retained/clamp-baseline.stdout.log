@@ -1,0 +1,213 @@
+TAP version 13
+# Subtest: interior values remain unchanged
+ok 1 - interior values remain unchanged
+  ---
+  duration_ms: 1.78627
+  type: 'test'
+  ...
+# Subtest: lower bound is enforced
+not ok 2 - lower bound is enforced
+  ---
+  duration_ms: 1.495804
+  type: 'test'
+  location: '/project/checks.test.mjs:6:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    -100 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: -100
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:6:71)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: upper bound is enforced
+ok 3 - upper bound is enforced
+  ---
+  duration_ms: 0.189105
+  type: 'test'
+  ...
+# Subtest: both exact endpoints are preserved
+ok 4 - both exact endpoints are preserved
+  ---
+  duration_ms: 0.230203
+  type: 'test'
+  ...
+# Subtest: negative intervals
+not ok 5 - negative intervals
+  ---
+  duration_ms: 0.348055
+  type: 'test'
+  location: '/project/checks.test.mjs:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    -20 !== -7
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -7
+  actual: -20
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:9:39)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: fractional bounds
+not ok 6 - fractional bounds
+  ---
+  duration_ms: 0.311025
+  type: 'test'
+  location: '/project/checks.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    -0.75 !== -0.5
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -0.5
+  actual: -0.75
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:10:38)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: equal bounds collapse all inputs
+not ok 7 - equal bounds collapse all inputs
+  ---
+  duration_ms: 0.272693
+  type: 'test'
+  location: '/project/checks.test.mjs:11:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    -10 !== 3
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 3
+  actual: -10
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:11:79)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: interval spanning zero
+not ok 8 - interval spanning zero
+  ---
+  duration_ms: 0.292641
+  type: 'test'
+  location: '/project/checks.test.mjs:12:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    -9 !== -2
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -2
+  actual: -9
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:12:43)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: large finite magnitudes
+not ok 9 - large finite magnitudes
+  ---
+  duration_ms: 0.708282
+  type: 'test'
+  location: '/project/checks.test.mjs:13:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + -1000000000000
+    - -10000000000
+                  ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -10000000000
+  actual: -1000000000000
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:13:86)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: deterministic interval grid
+not ok 10 - deterministic interval grid
+  ---
+  duration_ms: 0.737197
+  type: 'test'
+  location: '/project/checks.test.mjs:14:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    -20 !== -8
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: -8
+  actual: -20
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///project/checks.test.mjs:14:141)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 3
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 126.126529

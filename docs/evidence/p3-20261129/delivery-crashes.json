@@ -1,0 +1,16 @@
+[
+  {
+    "taskId": "clamp",
+    "signal": "SIGKILL",
+    "prNumber": 28,
+    "commitSha": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+    "leaseExpired": true
+  },
+  {
+    "taskId": "sum",
+    "signal": "SIGKILL",
+    "prNumber": 29,
+    "commitSha": "fabffe6b52b9478943e7e41a979c206997b1004b",
+    "leaseExpired": true
+  }
+]

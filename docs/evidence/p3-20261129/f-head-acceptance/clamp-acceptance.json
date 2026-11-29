@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "kind": "acceptance",
+  "verifierId": "p3-independent-F",
+  "startedAt": 1795983052647,
+  "finishedAt": 1795983053468,
+  "taskId": "clamp",
+  "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+  "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+  "repository": "overurdream-collab/AI-Software-Factory",
+  "patchSha256": "ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7",
+  "candidateTree": "685375bf85a4e0be0c39829c89a49730a7115a5f",
+  "model": "qwen2.5-coder:1.5b",
+  "modelDigest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+  "planSha256": "c48d896caf68633d8f8a20565dac9bb5a51b4cce5c6f774872701523ab73b149",
+  "testedCommit": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+  "commands": [
+    {
+      "argv": [
+        "node",
+        "--test",
+        "--test-reporter=tap",
+        "checks.test.mjs"
+      ],
+      "cwd": ".",
+      "exitCode": 0,
+      "status": "passed"
+    }
+  ],
+  "tests": {
+    "total": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "logs": [
+    {
+      "ref": "/home/runner/work/_temp/p3-closeout/f-head-acceptance/clamp-candidate.stdout.log",
+      "sha256": "608d8fc1f0f6be14f858b0bedd706e99bd60ee4ce2c209a6ebd2ce7d9688e739"
+    },
+    {
+      "ref": "/home/runner/work/_temp/p3-closeout/f-head-acceptance/clamp-candidate.stderr.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "runtime": "docker",
+  "baseline": {
+    "exitCode": 1,
+    "tests": {
+      "tests": 10,
+      "pass": 3,
+      "fail": 7,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "passed": false
+    },
+    "logs": {
+      "stdout": {
+        "file": "clamp-baseline.stdout.log",
+        "sha256": "937fdd44251bdb79f10a97770b843060bcc2e0199321bd09cc8786488800c3f2"
+      },
+      "stderr": {
+        "file": "clamp-baseline.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "candidate": {
+    "exitCode": 0,
+    "tests": {
+      "tests": 10,
+      "pass": 10,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "passed": true
+    },
+    "logs": {
+      "stdout": {
+        "file": "clamp-candidate.stdout.log",
+        "sha256": "608d8fc1f0f6be14f858b0bedd706e99bd60ee4ce2c209a6ebd2ce7d9688e739"
+      },
+      "stderr": {
+        "file": "clamp-candidate.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "passed": true
+}

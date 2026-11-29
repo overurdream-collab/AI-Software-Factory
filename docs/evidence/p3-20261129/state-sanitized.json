@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "clamp",
+      "role": "dev",
+      "goal": "Fix clamp(value, lower, upper) to enforce BOTH bounds: return lower below the lower bound, upper above the upper bound, and the original value inside the interval. Preserve the named ES module export clamp. Return only complete JavaScript source. Do not change tests.",
+      "deps": [],
+      "state": "accepted",
+      "attempts": 1,
+      "attemptLimit": 2,
+      "worker": "worker-one",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"clamp\",\"attemptId\":\"3a02061c-dffe-46a3-a6b2-9b84c8922a01\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p2-clamp/clamp.mjs b/fixtures/p2-clamp/clamp.mjs\\nindex ad77e13..809386d 100644\\n--- a/fixtures/p2-clamp/clamp.mjs\\n+++ b/fixtures/p2-clamp/clamp.mjs\\n@@ -1,2 +1 @@\\n-// Deliberately defective disposable fixture, never an application dependency.\\n-export const clamp = (value, lower, upper) => Math.min(upper, value);\\n+export const clamp = (value, lower, upper) => Math.min(upper, Math.max(lower, value));\\n\\\\ No newline at end of file\\n\",\"patchSha256\":\"ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7\",\"candidateTree\":\"685375bf85a4e0be0c39829c89a49730a7115a5f\",\"changedPaths\":[\"fixtures/p2-clamp/clamp.mjs\"]}",
+      "reviewLimit": 3,
+      "reviewAttempts": 1,
+      "reviewer": "p3-independent-F",
+      "evidence": "{\"version\":1,\"kind\":\"acceptance\",\"verifierId\":\"p3-independent-F\",\"startedAt\":1795982913252,\"finishedAt\":1795982914006,\"taskId\":\"clamp\",\"attemptId\":\"3a02061c-dffe-46a3-a6b2-9b84c8922a01\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"patchSha256\":\"ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7\",\"candidateTree\":\"685375bf85a4e0be0c39829c89a49730a7115a5f\",\"model\":\"qwen2.5-coder:1.5b\",\"modelDigest\":\"d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668\",\"imageDigest\":\"sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a\",\"planSha256\":\"c48d896caf68633d8f8a20565dac9bb5a51b4cce5c6f774872701523ab73b149\",\"commands\":[{\"argv\":[\"node\",\"--test\",\"--test-reporter=tap\",\"checks.test.mjs\"],\"cwd\":\".\",\"exitCode\":0,\"status\":\"passed\"}],\"tests\":{\"total\":10,\"passed\":10,\"failed\":0,\"skipped\":0,\"todo\":0},\"logs\":[{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/clamp-candidate.stdout.log\",\"sha256\":\"cb1753668cbda12ead49261b6bf0388e9f7c30fbf54fa8662dc2f78c0af09d7e\"},{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/clamp-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}],\"runtime\":\"docker\",\"baseline\":{\"exitCode\":1,\"tests\":{\"tests\":10,\"pass\":3,\"fail\":7,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":false},\"logs\":{\"stdout\":{\"file\":\"clamp-baseline.stdout.log\",\"sha256\":\"7b04afae3056ae180a2eaf7dcb7c605f8f8ba9013423e5716446cd867d425c67\"},\"stderr\":{\"file\":\"clamp-baseline.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"candidate\":{\"exitCode\":0,\"tests\":{\"tests\":10,\"pass\":10,\"fail\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":true},\"logs\":{\"stdout\":{\"file\":\"clamp-candidate.stdout.log\",\"sha256\":\"cb1753668cbda12ead49261b6bf0388e9f7c30fbf54fa8662dc2f78c0af09d7e\"},\"stderr\":{\"file\":\"clamp-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"passed\":true}"
+    },
+    {
+      "id": "sum",
+      "role": "dev",
+      "goal": "Fix sum(values) so every numeric element contributes exactly once, including the first and last; return zero for an empty array. Preserve the named ES module export sum. Return only complete JavaScript source. Do not change tests.",
+      "deps": [],
+      "state": "accepted",
+      "attempts": 2,
+      "attemptLimit": 2,
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "failureHistory": [
+        {
+          "failure": "lease-expired",
+          "resolvedAt": 1795982910251,
+          "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0"
+        }
+      ],
+      "worker": "worker-replacement",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"sum\",\"attemptId\":\"4b35be4f-bb9b-4a25-85a4-dba5a2e8b944\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p3-sum/sum.mjs b/fixtures/p3-sum/sum.mjs\\nindex 0828822..a15bc99 100644\\n--- a/fixtures/p3-sum/sum.mjs\\n+++ b/fixtures/p3-sum/sum.mjs\\n@@ -1 +1 @@\\n-export const sum = values => values[0] ?? 0;\\n+export const sum = values => values.length === 0 ? 0 : values.reduce((acc, val) => acc + val, 0);\\n\",\"patchSha256\":\"a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294\",\"candidateTree\":\"a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0\",\"changedPaths\":[\"fixtures/p3-sum/sum.mjs\"]}",
+      "reviewLimit": 3,
+      "reviewAttempts": 1,
+      "reviewer": "p3-independent-F",
+      "evidence": "{\"version\":1,\"kind\":\"acceptance\",\"verifierId\":\"p3-independent-F\",\"startedAt\":1795982914025,\"finishedAt\":1795982914792,\"taskId\":\"sum\",\"attemptId\":\"4b35be4f-bb9b-4a25-85a4-dba5a2e8b944\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"patchSha256\":\"a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294\",\"candidateTree\":\"a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0\",\"model\":\"qwen2.5-coder:1.5b\",\"modelDigest\":\"d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668\",\"imageDigest\":\"sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a\",\"planSha256\":\"698024f631ca3eca5b93a3c7d44d0c33363996356548742944d0d8580b6e2664\",\"commands\":[{\"argv\":[\"node\",\"--test\",\"--test-reporter=tap\",\"checks.test.mjs\"],\"cwd\":\".\",\"exitCode\":0,\"status\":\"passed\"}],\"tests\":{\"total\":10,\"passed\":10,\"failed\":0,\"skipped\":0,\"todo\":0},\"logs\":[{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/sum-candidate.stdout.log\",\"sha256\":\"f09945b538b15cd9fa4c8ded6d081291b746aac566c28b3d44790f6fa590b9d5\"},{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/sum-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}],\"runtime\":\"docker\",\"baseline\":{\"exitCode\":1,\"tests\":{\"tests\":10,\"pass\":3,\"fail\":7,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":false},\"logs\":{\"stdout\":{\"file\":\"sum-baseline.stdout.log\",\"sha256\":\"97ef9f01560d272a368e80da4fe5611e4445a951ab8095401569e2e4ab314f11\"},\"stderr\":{\"file\":\"sum-baseline.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"candidate\":{\"exitCode\":0,\"tests\":{\"tests\":10,\"pass\":10,\"fail\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":true},\"logs\":{\"stdout\":{\"file\":\"sum-candidate.stdout.log\",\"sha256\":\"f09945b538b15cd9fa4c8ded6d081291b746aac566c28b3d44790f6fa590b9d5\"},\"stderr\":{\"file\":\"sum-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"passed\":true}"
+    }
+  ],
+  "specs": {
+    "clamp": {
+      "version": 1,
+      "id": "clamp",
+      "role": "dev",
+      "goal": "Fix clamp(value, lower, upper) to enforce BOTH bounds: return lower below the lower bound, upper above the upper bound, and the original value inside the interval. Preserve the named ES module export clamp. Return only complete JavaScript source. Do not change tests.",
+      "deps": [],
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "allowedPaths": [
+        "fixtures/p2-clamp/clamp.mjs"
+      ],
+      "testPlanId": "p3-clamp",
+      "limits": {
+        "maxAttempts": 2,
+        "maxReviewAttempts": 3,
+        "deadlineMs": 300000,
+        "maxPatchBytes": 16384
+      }
+    },
+    "sum": {
+      "version": 1,
+      "id": "sum",
+      "role": "dev",
+      "goal": "Fix sum(values) so every numeric element contributes exactly once, including the first and last; return zero for an empty array. Preserve the named ES module export sum. Return only complete JavaScript source. Do not change tests.",
+      "deps": [],
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "allowedPaths": [
+        "fixtures/p3-sum/sum.mjs"
+      ],
+      "testPlanId": "p3-sum",
+      "limits": {
+        "maxAttempts": 2,
+        "maxReviewAttempts": 3,
+        "deadlineMs": 300000,
+        "maxPatchBytes": 16384
+      }
+    }
+  },
+  "attempts": [
+    {
+      "id": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "phase": "execution",
+      "owner": "worker-one",
+      "startedAt": 1795982890172,
+      "state": "submitted",
+      "artifactSha256": "52608bebdbfef93b4ad4127fedb5c084c9e1e4211d2e758a687b26d33dadc7cd",
+      "finishedAt": 1795982900414
+    },
+    {
+      "id": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "phase": "execution",
+      "owner": "worker-two",
+      "startedAt": 1795982890181,
+      "state": "expired",
+      "reason": "lease-expired",
+      "finishedAt": 1795982910251
+    },
+    {
+      "id": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "phase": "execution",
+      "owner": "worker-replacement",
+      "startedAt": 1795982910251,
+      "state": "submitted",
+      "artifactSha256": "7a83a4d7d72bb212c4f939d9732a1ffee6efead404938e72d71e06c852bfe1de",
+      "finishedAt": 1795982913186
+    },
+    {
+      "id": "658908d5-2235-4c84-b452-bb425d736519",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "phase": "review",
+      "owner": "p3-independent-F",
+      "startedAt": 1795982928178,
+      "state": "passed",
+      "evidence": "{\"version\":1,\"kind\":\"acceptance\",\"verifierId\":\"p3-independent-F\",\"startedAt\":1795982913252,\"finishedAt\":1795982914006,\"taskId\":\"clamp\",\"attemptId\":\"3a02061c-dffe-46a3-a6b2-9b84c8922a01\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"patchSha256\":\"ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7\",\"candidateTree\":\"685375bf85a4e0be0c39829c89a49730a7115a5f\",\"model\":\"qwen2.5-coder:1.5b\",\"modelDigest\":\"d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668\",\"imageDigest\":\"sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a\",\"planSha256\":\"c48d896caf68633d8f8a20565dac9bb5a51b4cce5c6f774872701523ab73b149\",\"commands\":[{\"argv\":[\"node\",\"--test\",\"--test-reporter=tap\",\"checks.test.mjs\"],\"cwd\":\".\",\"exitCode\":0,\"status\":\"passed\"}],\"tests\":{\"total\":10,\"passed\":10,\"failed\":0,\"skipped\":0,\"todo\":0},\"logs\":[{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/clamp-candidate.stdout.log\",\"sha256\":\"cb1753668cbda12ead49261b6bf0388e9f7c30fbf54fa8662dc2f78c0af09d7e\"},{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/clamp-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}],\"runtime\":\"docker\",\"baseline\":{\"exitCode\":1,\"tests\":{\"tests\":10,\"pass\":3,\"fail\":7,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":false},\"logs\":{\"stdout\":{\"file\":\"clamp-baseline.stdout.log\",\"sha256\":\"7b04afae3056ae180a2eaf7dcb7c605f8f8ba9013423e5716446cd867d425c67\"},\"stderr\":{\"file\":\"clamp-baseline.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"candidate\":{\"exitCode\":0,\"tests\":{\"tests\":10,\"pass\":10,\"fail\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":true},\"logs\":{\"stdout\":{\"file\":\"clamp-candidate.stdout.log\",\"sha256\":\"cb1753668cbda12ead49261b6bf0388e9f7c30fbf54fa8662dc2f78c0af09d7e\"},\"stderr\":{\"file\":\"clamp-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"passed\":true}",
+      "artifactSha256": "52608bebdbfef93b4ad4127fedb5c084c9e1e4211d2e758a687b26d33dadc7cd",
+      "finishedAt": 1795982928179
+    },
+    {
+      "id": "d76f7163-2196-4b4b-8e76-9be5b66af9d5",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "phase": "review",
+      "owner": "p3-independent-F",
+      "startedAt": 1795982928181,
+      "state": "passed",
+      "evidence": "{\"version\":1,\"kind\":\"acceptance\",\"verifierId\":\"p3-independent-F\",\"startedAt\":1795982914025,\"finishedAt\":1795982914792,\"taskId\":\"sum\",\"attemptId\":\"4b35be4f-bb9b-4a25-85a4-dba5a2e8b944\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"patchSha256\":\"a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294\",\"candidateTree\":\"a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0\",\"model\":\"qwen2.5-coder:1.5b\",\"modelDigest\":\"d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668\",\"imageDigest\":\"sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a\",\"planSha256\":\"698024f631ca3eca5b93a3c7d44d0c33363996356548742944d0d8580b6e2664\",\"commands\":[{\"argv\":[\"node\",\"--test\",\"--test-reporter=tap\",\"checks.test.mjs\"],\"cwd\":\".\",\"exitCode\":0,\"status\":\"passed\"}],\"tests\":{\"total\":10,\"passed\":10,\"failed\":0,\"skipped\":0,\"todo\":0},\"logs\":[{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/sum-candidate.stdout.log\",\"sha256\":\"f09945b538b15cd9fa4c8ded6d081291b746aac566c28b3d44790f6fa590b9d5\"},{\"ref\":\"/home/runner/work/_temp/p3-closeout/f-acceptance/sum-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}],\"runtime\":\"docker\",\"baseline\":{\"exitCode\":1,\"tests\":{\"tests\":10,\"pass\":3,\"fail\":7,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":false},\"logs\":{\"stdout\":{\"file\":\"sum-baseline.stdout.log\",\"sha256\":\"97ef9f01560d272a368e80da4fe5611e4445a951ab8095401569e2e4ab314f11\"},\"stderr\":{\"file\":\"sum-baseline.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"candidate\":{\"exitCode\":0,\"tests\":{\"tests\":10,\"pass\":10,\"fail\":0,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"passed\":true},\"logs\":{\"stdout\":{\"file\":\"sum-candidate.stdout.log\",\"sha256\":\"f09945b538b15cd9fa4c8ded6d081291b746aac566c28b3d44790f6fa590b9d5\"},\"stderr\":{\"file\":\"sum-candidate.stderr.log\",\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\"}}},\"passed\":true}",
+      "artifactSha256": "7a83a4d7d72bb212c4f939d9732a1ffee6efead404938e72d71e06c852bfe1de",
+      "finishedAt": 1795982928181
+    }
+  ],
+  "repositoryEvidence": [
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982890183,
+      "phase": "started",
+      "model": "qwen2.5-coder:1.5b",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982890187,
+      "phase": "started",
+      "model": "qwen2.5-coder:1.5b",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+    },
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982893102,
+      "phase": "baseline",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p2-clamp/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 1,
+          "stdoutSha256": "e7b6d497526a5b8bca807d7086eef2c97adccc4c0b7045dbf19deaacb13bd580",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982893106,
+      "phase": "baseline",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p3-sum/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 1,
+          "stdoutSha256": "1798faf64e9def7dd876abc2af687e7d24aef125847ccd3d0c505a850d8082de",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982900397,
+      "phase": "candidate-1",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p2-clamp/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 0,
+          "stdoutSha256": "1ef9ea73484770f158894a89536e4abeb61f41c00a848ecfee98f10fa4b41511",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982900413,
+      "phase": "candidate-ready",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"clamp\",\"attemptId\":\"3a02061c-dffe-46a3-a6b2-9b84c8922a01\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p2-clamp/clamp.mjs b/fixtures/p2-clamp/clamp.mjs\\nindex ad77e13..809386d 100644\\n--- a/fixtures/p2-clamp/clamp.mjs\\n+++ b/fixtures/p2-clamp/clamp.mjs\\n@@ -1,2 +1 @@\\n-// Deliberately defective disposable fixture, never an application dependency.\\n-export const clamp = (value, lower, upper) => Math.min(upper, value);\\n+export const clamp = (value, lower, upper) => Math.min(upper, Math.max(lower, value));\\n\\\\ No newline at end of file\\n\",\"patchSha256\":\"ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7\",\"candidateTree\":\"685375bf85a4e0be0c39829c89a49730a7115a5f\",\"changedPaths\":[\"fixtures/p2-clamp/clamp.mjs\"]}",
+      "patchSha256": "ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7",
+      "candidateTree": "685375bf85a4e0be0c39829c89a49730a7115a5f"
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982910256,
+      "phase": "started",
+      "model": "qwen2.5-coder:1.5b",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982910856,
+      "phase": "baseline",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p3-sum/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 1,
+          "stdoutSha256": "2dc4f67aec6dc497c57645f11803c86d3f2139e5da84221c4af593f900c37ab5",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982913167,
+      "phase": "candidate-1",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p3-sum/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 0,
+          "stdoutSha256": "57e65e02df0725edc6ed51c88871b1cfa1de3aebb97ab9f1767fc0931eab915a",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982913185,
+      "phase": "candidate-ready",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"sum\",\"attemptId\":\"4b35be4f-bb9b-4a25-85a4-dba5a2e8b944\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p3-sum/sum.mjs b/fixtures/p3-sum/sum.mjs\\nindex 0828822..a15bc99 100644\\n--- a/fixtures/p3-sum/sum.mjs\\n+++ b/fixtures/p3-sum/sum.mjs\\n@@ -1 +1 @@\\n-export const sum = values => values[0] ?? 0;\\n+export const sum = values => values.length === 0 ? 0 : values.reduce((acc, val) => acc + val, 0);\\n\",\"patchSha256\":\"a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294\",\"candidateTree\":\"a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0\",\"changedPaths\":[\"fixtures/p3-sum/sum.mjs\"]}",
+      "patchSha256": "a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294",
+      "candidateTree": "a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0"
+    }
+  ],
+  "resources": [
+    {
+      "id": "34d1051d-c566-4f8f-bacb-96562336ec60",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "owner": "worker-one",
+      "kind": "docker",
+      "name": "factory-project-34d1051d-c566-4f8f-bacb-96562336ec60",
+      "createdAt": 1795982890323,
+      "cleanedAt": 1795982893092
+    },
+    {
+      "id": "bf3ec92e-2cbc-487f-8382-35daaa8b2a6f",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "owner": "worker-two",
+      "kind": "docker",
+      "name": "factory-project-bf3ec92e-2cbc-487f-8382-35daaa8b2a6f",
+      "createdAt": 1795982890323,
+      "cleanedAt": 1795982893097
+    },
+    {
+      "id": "c3e5bd92-0bc8-49f6-a270-f02f173946b5",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "owner": "worker-one",
+      "kind": "docker",
+      "name": "factory-project-c3e5bd92-0bc8-49f6-a270-f02f173946b5",
+      "createdAt": 1795982899892,
+      "cleanedAt": 1795982900390
+    },
+    {
+      "id": "2b97397b-4ee7-4d0d-8612-ca066fedfdd0",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "owner": "worker-replacement",
+      "kind": "docker",
+      "name": "factory-project-2b97397b-4ee7-4d0d-8612-ca066fedfdd0",
+      "createdAt": 1795982910352,
+      "cleanedAt": 1795982910849
+    },
+    {
+      "id": "c71954c8-3ddd-4597-933c-e9462d6a0cd2",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "owner": "worker-replacement",
+      "kind": "docker",
+      "name": "factory-project-c71954c8-3ddd-4597-933c-e9462d6a0cd2",
+      "createdAt": 1795982912669,
+      "cleanedAt": 1795982913161
+    }
+  ],
+  "deliveries": [
+    {
+      "key": "overurdream-collab/AI-Software-Factory:d0bbe5f292310bc613b7ad9d1e5e7889c04b8a4dbebf7b191a49fe0ae136b7ca",
+      "state": "delivered",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "branch": "factory/c28216a02778084a7a0c8c6ca9bd0e807d7e14f442c92f83ce9768624fb00762",
+      "commitSha": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "prNumber": 28,
+      "prUrl": "https://github.com/overurdream-collab/AI-Software-Factory/pull/28",
+      "checkedCommit": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "checkRunIds": [
+        141478298482
+      ],
+      "failureHistory": [
+        {
+          "failure": "required head checks not successful",
+          "resolvedAt": 1795983056466
+        }
+      ]
+    },
+    {
+      "key": "overurdream-collab/AI-Software-Factory:784849f3dd7f9a13859d3d3c326c36b56042864b9a7222397ca0a7fac1dcb7d9",
+      "state": "delivered",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "branch": "factory/070a9a832482e90ec891b37f287b73498000bd81db6c81916e7ed0982a85dd7e",
+      "commitSha": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "prNumber": 29,
+      "prUrl": "https://github.com/overurdream-collab/AI-Software-Factory/pull/29",
+      "checkedCommit": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "checkRunIds": [
+        141478300471
+      ],
+      "failureHistory": [
+        {
+          "failure": "required head checks not successful",
+          "resolvedAt": 1795983058066
+        }
+      ]
+    }
+  ]
+}

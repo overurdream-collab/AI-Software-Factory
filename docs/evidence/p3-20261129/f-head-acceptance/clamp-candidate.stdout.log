@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: interior values remain unchanged
+ok 1 - interior values remain unchanged
+  ---
+  duration_ms: 1.226919
+  type: 'test'
+  ...
+# Subtest: lower bound is enforced
+ok 2 - lower bound is enforced
+  ---
+  duration_ms: 0.240398
+  type: 'test'
+  ...
+# Subtest: upper bound is enforced
+ok 3 - upper bound is enforced
+  ---
+  duration_ms: 0.138529
+  type: 'test'
+  ...
+# Subtest: both exact endpoints are preserved
+ok 4 - both exact endpoints are preserved
+  ---
+  duration_ms: 1.043862
+  type: 'test'
+  ...
+# Subtest: negative intervals
+ok 5 - negative intervals
+  ---
+  duration_ms: 0.264204
+  type: 'test'
+  ...
+# Subtest: fractional bounds
+ok 6 - fractional bounds
+  ---
+  duration_ms: 0.134273
+  type: 'test'
+  ...
+# Subtest: equal bounds collapse all inputs
+ok 7 - equal bounds collapse all inputs
+  ---
+  duration_ms: 0.216809
+  type: 'test'
+  ...
+# Subtest: interval spanning zero
+ok 8 - interval spanning zero
+  ---
+  duration_ms: 0.119584
+  type: 'test'
+  ...
+# Subtest: large finite magnitudes
+ok 9 - large finite magnitudes
+  ---
+  duration_ms: 0.371304
+  type: 'test'
+  ...
+# Subtest: deterministic interval grid
+ok 10 - deterministic interval grid
+  ---
+  duration_ms: 0.536355
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 104.911077

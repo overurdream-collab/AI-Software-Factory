@@ -1,0 +1,464 @@
+{
+  "version": 1,
+  "passed": true,
+  "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+  "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+  "model": "qwen2.5-coder:1.5b",
+  "digest": "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+  "serverVersion": "0.40.18",
+  "results": [
+    {
+      "owner": "worker-two",
+      "pid": 5896,
+      "code": null,
+      "signal": "SIGKILL"
+    },
+    {
+      "owner": "worker-one",
+      "pid": 5895,
+      "code": 0,
+      "signal": null
+    },
+    {
+      "owner": "worker-replacement",
+      "pid": 6499,
+      "code": 0,
+      "signal": null
+    }
+  ],
+  "killAt": 1795982898460,
+  "interruptedRequest": {
+    "requestId": "0342d2c2-76e7-4e1e-b75a-fe3a262bc214",
+    "taskId": "sum",
+    "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+    "firstTokenAt": 1795982898460,
+    "peerRequestId": "2e8c0c34-909e-4231-8df9-88696ca56cc1",
+    "peerOwner": "worker-one",
+    "bothRequestsObservedActiveAt": 1795982898460,
+    "scope": "overlapping HTTP generation requests; victim emitted a genuine done:false token; no GPU parallelism claim"
+  },
+  "cleaned": [],
+  "staleRejected": true,
+  "modelEvents": [
+    {
+      "kind": "model-request-ready",
+      "at": 1795982893110,
+      "owner": "worker-one",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "receivedAt": 1795982893111
+    },
+    {
+      "kind": "model-request-ready",
+      "at": 1795982893112,
+      "owner": "worker-two",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "receivedAt": 1795982893113
+    },
+    {
+      "kind": "model-request-start",
+      "requestId": "2e8c0c34-909e-4231-8df9-88696ca56cc1",
+      "at": 1795982893113,
+      "owner": "worker-one",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "receivedAt": 1795982893139
+    },
+    {
+      "kind": "model-request-start",
+      "requestId": "0342d2c2-76e7-4e1e-b75a-fe3a262bc214",
+      "at": 1795982893113,
+      "owner": "worker-two",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "receivedAt": 1795982893140
+    },
+    {
+      "kind": "model-first-token",
+      "requestId": "0342d2c2-76e7-4e1e-b75a-fe3a262bc214",
+      "at": 1795982898460,
+      "done": false,
+      "owner": "worker-two",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "receivedAt": 1795982898460
+    },
+    {
+      "kind": "model-first-token",
+      "requestId": "2e8c0c34-909e-4231-8df9-88696ca56cc1",
+      "at": 1795982898476,
+      "done": false,
+      "owner": "worker-one",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "receivedAt": 1795982898476
+    },
+    {
+      "kind": "model-request-done",
+      "requestId": "2e8c0c34-909e-4231-8df9-88696ca56cc1",
+      "at": 1795982899822,
+      "responseSha256": "931294ae2b0ac962fa8bec1620c76d7aab3bf43c7ed2b49020a671c8aa3172c6",
+      "evalCount": 32,
+      "evalDuration": 1349745000,
+      "owner": "worker-one",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "receivedAt": 1795982899822
+    },
+    {
+      "kind": "model-request-start",
+      "requestId": "d67a67e3-3c86-4644-9b5b-3074fd94bc47",
+      "at": 1795982910863,
+      "owner": "worker-replacement",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "receivedAt": 1795982910886
+    },
+    {
+      "kind": "model-first-token",
+      "requestId": "d67a67e3-3c86-4644-9b5b-3074fd94bc47",
+      "at": 1795982910988,
+      "done": false,
+      "owner": "worker-replacement",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "receivedAt": 1795982910988
+    },
+    {
+      "kind": "model-request-done",
+      "requestId": "d67a67e3-3c86-4644-9b5b-3074fd94bc47",
+      "at": 1795982912600,
+      "responseSha256": "1906855eebfc634bb5efea7143e2eb281f88564ebcccfca599fb43ec5325352f",
+      "evalCount": 40,
+      "evalDuration": 1616582000,
+      "owner": "worker-replacement",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "receivedAt": 1795982912600
+    }
+  ],
+  "tasks": [
+    {
+      "id": "clamp",
+      "state": "review",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"clamp\",\"attemptId\":\"3a02061c-dffe-46a3-a6b2-9b84c8922a01\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p2-clamp/clamp.mjs b/fixtures/p2-clamp/clamp.mjs\\nindex ad77e13..809386d 100644\\n--- a/fixtures/p2-clamp/clamp.mjs\\n+++ b/fixtures/p2-clamp/clamp.mjs\\n@@ -1,2 +1 @@\\n-// Deliberately defective disposable fixture, never an application dependency.\\n-export const clamp = (value, lower, upper) => Math.min(upper, value);\\n+export const clamp = (value, lower, upper) => Math.min(upper, Math.max(lower, value));\\n\\\\ No newline at end of file\\n\",\"patchSha256\":\"ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7\",\"candidateTree\":\"685375bf85a4e0be0c39829c89a49730a7115a5f\",\"changedPaths\":[\"fixtures/p2-clamp/clamp.mjs\"]}",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "attempts": 1
+    },
+    {
+      "id": "sum",
+      "state": "review",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"sum\",\"attemptId\":\"4b35be4f-bb9b-4a25-85a4-dba5a2e8b944\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p3-sum/sum.mjs b/fixtures/p3-sum/sum.mjs\\nindex 0828822..a15bc99 100644\\n--- a/fixtures/p3-sum/sum.mjs\\n+++ b/fixtures/p3-sum/sum.mjs\\n@@ -1 +1 @@\\n-export const sum = values => values[0] ?? 0;\\n+export const sum = values => values.length === 0 ? 0 : values.reduce((acc, val) => acc + val, 0);\\n\",\"patchSha256\":\"a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294\",\"candidateTree\":\"a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0\",\"changedPaths\":[\"fixtures/p3-sum/sum.mjs\"]}",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "attempts": 2
+    }
+  ],
+  "attempts": [
+    {
+      "id": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "phase": "execution",
+      "owner": "worker-one",
+      "startedAt": 1795982890172,
+      "state": "submitted",
+      "artifactSha256": "52608bebdbfef93b4ad4127fedb5c084c9e1e4211d2e758a687b26d33dadc7cd",
+      "finishedAt": 1795982900414
+    },
+    {
+      "id": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "phase": "execution",
+      "owner": "worker-two",
+      "startedAt": 1795982890181,
+      "state": "expired",
+      "reason": "lease-expired",
+      "finishedAt": 1795982910251
+    },
+    {
+      "id": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "phase": "execution",
+      "owner": "worker-replacement",
+      "startedAt": 1795982910251,
+      "state": "submitted",
+      "artifactSha256": "7a83a4d7d72bb212c4f939d9732a1ffee6efead404938e72d71e06c852bfe1de",
+      "finishedAt": 1795982913186
+    }
+  ],
+  "events": [
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982890183,
+      "phase": "started",
+      "model": "qwen2.5-coder:1.5b",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982890187,
+      "phase": "started",
+      "model": "qwen2.5-coder:1.5b",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+    },
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982893102,
+      "phase": "baseline",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p2-clamp/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 1,
+          "stdoutSha256": "e7b6d497526a5b8bca807d7086eef2c97adccc4c0b7045dbf19deaacb13bd580",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982893106,
+      "phase": "baseline",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p3-sum/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 1,
+          "stdoutSha256": "1798faf64e9def7dd876abc2af687e7d24aef125847ccd3d0c505a850d8082de",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982900397,
+      "phase": "candidate-1",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p2-clamp/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 0,
+          "stdoutSha256": "1ef9ea73484770f158894a89536e4abeb61f41c00a848ecfee98f10fa4b41511",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982900413,
+      "phase": "candidate-ready",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"clamp\",\"attemptId\":\"3a02061c-dffe-46a3-a6b2-9b84c8922a01\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p2-clamp/clamp.mjs b/fixtures/p2-clamp/clamp.mjs\\nindex ad77e13..809386d 100644\\n--- a/fixtures/p2-clamp/clamp.mjs\\n+++ b/fixtures/p2-clamp/clamp.mjs\\n@@ -1,2 +1 @@\\n-// Deliberately defective disposable fixture, never an application dependency.\\n-export const clamp = (value, lower, upper) => Math.min(upper, value);\\n+export const clamp = (value, lower, upper) => Math.min(upper, Math.max(lower, value));\\n\\\\ No newline at end of file\\n\",\"patchSha256\":\"ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7\",\"candidateTree\":\"685375bf85a4e0be0c39829c89a49730a7115a5f\",\"changedPaths\":[\"fixtures/p2-clamp/clamp.mjs\"]}",
+      "patchSha256": "ac6594524ba6562c6671212af22ea14991b5e74c7a8f3450ce7e97076d69e6a7",
+      "candidateTree": "685375bf85a4e0be0c39829c89a49730a7115a5f"
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982910256,
+      "phase": "started",
+      "model": "qwen2.5-coder:1.5b",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a"
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982910856,
+      "phase": "baseline",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p3-sum/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 1,
+          "stdoutSha256": "2dc4f67aec6dc497c57645f11803c86d3f2139e5da84221c4af593f900c37ab5",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982913167,
+      "phase": "candidate-1",
+      "runtime": "docker",
+      "imageDigest": "sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a",
+      "commands": [
+        {
+          "argv": [
+            "node",
+            "--test",
+            "--test-reporter=tap",
+            "fixtures/p3-sum/checks.mjs"
+          ],
+          "cwd": ".",
+          "exitCode": 0,
+          "stdoutSha256": "57e65e02df0725edc6ed51c88871b1cfa1de3aebb97ab9f1767fc0931eab915a",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "at": 1795982913185,
+      "phase": "candidate-ready",
+      "artifact": "{\"version\":2,\"kind\":\"repository-patch\",\"taskId\":\"sum\",\"attemptId\":\"4b35be4f-bb9b-4a25-85a4-dba5a2e8b944\",\"repository\":\"overurdream-collab/AI-Software-Factory\",\"baseCommit\":\"4ea4d40ad36739b6d5131a645df1adf3b177c3ca\",\"patch\":\"diff --git a/fixtures/p3-sum/sum.mjs b/fixtures/p3-sum/sum.mjs\\nindex 0828822..a15bc99 100644\\n--- a/fixtures/p3-sum/sum.mjs\\n+++ b/fixtures/p3-sum/sum.mjs\\n@@ -1 +1 @@\\n-export const sum = values => values[0] ?? 0;\\n+export const sum = values => values.length === 0 ? 0 : values.reduce((acc, val) => acc + val, 0);\\n\",\"patchSha256\":\"a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294\",\"candidateTree\":\"a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0\",\"changedPaths\":[\"fixtures/p3-sum/sum.mjs\"]}",
+      "patchSha256": "a19413540dc88103675e78524f143ebddea5fabaa74b19a14f3acdbedb806294",
+      "candidateTree": "a9ae38e3093cd41c87ff4a8fb9ade3ecdee37fd0"
+    }
+  ],
+  "resources": [
+    {
+      "id": "34d1051d-c566-4f8f-bacb-96562336ec60",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "owner": "worker-one",
+      "kind": "docker",
+      "name": "factory-project-34d1051d-c566-4f8f-bacb-96562336ec60",
+      "createdAt": 1795982890323,
+      "cleanedAt": 1795982893092
+    },
+    {
+      "id": "bf3ec92e-2cbc-487f-8382-35daaa8b2a6f",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "owner": "worker-two",
+      "kind": "docker",
+      "name": "factory-project-bf3ec92e-2cbc-487f-8382-35daaa8b2a6f",
+      "createdAt": 1795982890323,
+      "cleanedAt": 1795982893097
+    },
+    {
+      "id": "c3e5bd92-0bc8-49f6-a270-f02f173946b5",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "owner": "worker-one",
+      "kind": "docker",
+      "name": "factory-project-c3e5bd92-0bc8-49f6-a270-f02f173946b5",
+      "createdAt": 1795982899892,
+      "cleanedAt": 1795982900390
+    },
+    {
+      "id": "2b97397b-4ee7-4d0d-8612-ca066fedfdd0",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "owner": "worker-replacement",
+      "kind": "docker",
+      "name": "factory-project-2b97397b-4ee7-4d0d-8612-ca066fedfdd0",
+      "createdAt": 1795982910352,
+      "cleanedAt": 1795982910849
+    },
+    {
+      "id": "c71954c8-3ddd-4597-933c-e9462d6a0cd2",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "owner": "worker-replacement",
+      "kind": "docker",
+      "name": "factory-project-c71954c8-3ddd-4597-933c-e9462d6a0cd2",
+      "createdAt": 1795982912669,
+      "cleanedAt": 1795982913161
+    }
+  ],
+  "requestIntervals": [
+    {
+      "kind": "model-request-start",
+      "requestId": "2e8c0c34-909e-4231-8df9-88696ca56cc1",
+      "at": 1795982893113,
+      "owner": "worker-one",
+      "taskId": "clamp",
+      "attemptId": "3a02061c-dffe-46a3-a6b2-9b84c8922a01",
+      "active": false,
+      "endedAt": 1795982899822
+    },
+    {
+      "kind": "model-request-start",
+      "requestId": "0342d2c2-76e7-4e1e-b75a-fe3a262bc214",
+      "at": 1795982893113,
+      "owner": "worker-two",
+      "taskId": "sum",
+      "attemptId": "4736dc9d-6cc1-4af0-b292-2ff3d57636e0",
+      "active": true,
+      "endedAt": 1795982898460,
+      "endedBy": "client-SIGKILL"
+    },
+    {
+      "kind": "model-request-start",
+      "requestId": "d67a67e3-3c86-4644-9b5b-3074fd94bc47",
+      "at": 1795982910863,
+      "owner": "worker-replacement",
+      "taskId": "sum",
+      "attemptId": "4b35be4f-bb9b-4a25-85a4-dba5a2e8b944",
+      "active": false,
+      "endedAt": 1795982912600
+    }
+  ],
+  "independentAcceptance": false,
+  "deliveryVerified": false,
+  "continuous24HoursVerified": false
+}

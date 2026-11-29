@@ -1,0 +1,215 @@
+{
+  "sourceCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+  "files": [
+    {
+      "path": "docs/evidence/P3-20261129.md",
+      "bytes": 4648,
+      "sha256": "35702672760fcd785cb516475c33fa4065cc15e3c9602baa2c7883cda0567ebf"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/delivery-crashes.json",
+      "bytes": 327,
+      "sha256": "a5a7eb8056b1e85427390d6a968b478ad0dde43e4924d9f570c92e1ee05ee5a6"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/delivery-result.json",
+      "bytes": 1811,
+      "sha256": "bf9548fd7e595c26f6acb2f4c501ad9f1991268346f8c0fe5fa10187a54c960a"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/delivery-state-summary.json",
+      "bytes": 8195,
+      "sha256": "6febcd4c8ba66fb0253494ad208d08bba09dcb65c158a53876881a93a68b187d"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/evidence.json",
+      "bytes": 18497,
+      "sha256": "1e6d83ad11ea7d836c10bb5bc30c92e55d457dea35852ea2d6d0ae68489e31f7"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/acceptance.json",
+      "bytes": 6316,
+      "sha256": "a7cb93cf287fb6bd9fa428639cb5489572c72a3702c7afb78f2e4fe5aa5712fc"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/clamp-acceptance.json",
+      "bytes": 2585,
+      "sha256": "f25c6e2cefa91240e4408b2ab6081a04709df52164b97867852c39ca29fb9e1e"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/clamp-baseline.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/clamp-baseline.stdout.log",
+      "bytes": 6396,
+      "sha256": "7b04afae3056ae180a2eaf7dcb7c605f8f8ba9013423e5716446cd867d425c67"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/clamp-candidate.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/clamp-candidate.stdout.log",
+      "bytes": 1332,
+      "sha256": "cb1753668cbda12ead49261b6bf0388e9f7c30fbf54fa8662dc2f78c0af09d7e"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/sum-acceptance.json",
+      "bytes": 2571,
+      "sha256": "dd8df29dd911617a1f9249672f6fd00a8fe729e2d0786f7aaebded9d088c2fa4"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/sum-baseline.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/sum-baseline.stdout.log",
+      "bytes": 6219,
+      "sha256": "97ef9f01560d272a368e80da4fe5611e4445a951ab8095401569e2e4ab314f11"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/sum-candidate.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-acceptance/sum-candidate.stdout.log",
+      "bytes": 1271,
+      "sha256": "f09945b538b15cd9fa4c8ded6d081291b746aac566c28b3d44790f6fa590b9d5"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/acceptance.json",
+      "bytes": 6468,
+      "sha256": "454d773fcb7b5e4708330f08c99200cbe8aa4d04625d9007205998d322d5bbc1"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/clamp-acceptance.json",
+      "bytes": 2657,
+      "sha256": "6020f8ead687c06983e2e0f1652ae93a00390fa4729404c0e2ff5ea03af54f83"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/clamp-baseline.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/clamp-baseline.stdout.log",
+      "bytes": 6393,
+      "sha256": "937fdd44251bdb79f10a97770b843060bcc2e0199321bd09cc8786488800c3f2"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/clamp-candidate.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/clamp-candidate.stdout.log",
+      "bytes": 1335,
+      "sha256": "608d8fc1f0f6be14f858b0bedd706e99bd60ee4ce2c209a6ebd2ce7d9688e739"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/sum-acceptance.json",
+      "bytes": 2643,
+      "sha256": "56076759a01b4a0a76c540c5f9b91f2b16d614d6f797b450356207163dd96116"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/sum-baseline.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/sum-baseline.stdout.log",
+      "bytes": 6217,
+      "sha256": "e4977b15523700e5988bd7219f09a66531779acb0b804e3166c5ca60f82901f8"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/sum-candidate.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-head-acceptance/sum-candidate.stdout.log",
+      "bytes": 1273,
+      "sha256": "24607ac3116fc370b32aab2a9ff7a284b115599dc3754bad11e7f66d0829d444"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-historical-review.md",
+      "bytes": 6992,
+      "sha256": "034f6b0431a2b2a617690a67e3cd8cc62acfe9627793ee0025d57d4a0a45085f"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-independent-review.md",
+      "bytes": 9417,
+      "sha256": "ce46c0442d4539beea8e71e00352926f0c58b3f4f98b740c33a9df3219952ea5"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/acceptance.json",
+      "bytes": 6308,
+      "sha256": "4ba7abeabe1e2433d858f89bac20f69f7f36c53e0cd6159dde01224be24bc712"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/clamp-acceptance.json",
+      "bytes": 2581,
+      "sha256": "5fe9147da5b40d200b1892496890f7ac63d9291b712c96d3e7b579253cc41367"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/clamp-baseline.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/clamp-baseline.stdout.log",
+      "bytes": 6396,
+      "sha256": "4846ac9227ac70356823cf6beae4d6f6753d583b89d15cb45e96b40723b6e5e9"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/clamp-candidate.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/clamp-candidate.stdout.log",
+      "bytes": 1334,
+      "sha256": "c52e47a2c33ae2a371b8a6dac51abc17f6d5d50682c81f2a8ba44dae93057a76"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/sum-acceptance.json",
+      "bytes": 2567,
+      "sha256": "c7d457347b90381512b904b3400001a3c68d03f1904012e0c11ca886de16608a"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/sum-baseline.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/sum-baseline.stdout.log",
+      "bytes": 6219,
+      "sha256": "bbd0a537c2f6ccf190c8b1f93abd1bf04eb464aef92c8db6f0afcc7b45b3fcc9"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/sum-candidate.stderr.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/f-retained/sum-candidate.stdout.log",
+      "bytes": 1271,
+      "sha256": "82fa7ddef7c56eeadeadca2af042d12d2da82e482a9cf904fbddfd74be79f640"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/run.json",
+      "bytes": 2037,
+      "sha256": "d937c8eb48a2376d06a174c36b6eaa7e9dee7deff88df8c39118c5c31bb3b298"
+    },
+    {
+      "path": "docs/evidence/p3-20261129/state-sanitized.json",
+      "bytes": 26935,
+      "sha256": "9661a3914fc3c22f17fa055a9a44edf0c4ae26f4a1ac2ac2c1e1be5e4c02761d"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "sourceCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+  "sourceTree": "037537dfdbadc4023e916ff7851529ccc2f2d386",
+  "runId": 46304663436,
+  "runURL": "https://github.com/overurdream-collab/AI-Software-Factory/actions/runs/46304663436",
+  "jobs": {
+    "live": 141477150515,
+    "delivery": 141477615081,
+    "prRegression": 141477266022,
+    "docker": 141477265812
+  },
+  "regression": {
+    "tests": 132,
+    "passed": 128,
+    "failed": 0,
+    "skipped": 4
+  },
+  "docker": {
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0
+  },
+  "artifacts": [
+    {
+      "id": 15327825329,
+      "name": "p3-closeout-delivery-evidence",
+      "digest": "sha256:656f269fd0909a6d7d43d13955ccb2243b70bf47b81c7e8a5f5ba8f7436fa4b0",
+      "expires_at": "2026-12-13T20:10:58Z"
+    },
+    {
+      "id": 15327810547,
+      "name": "p3-closeout-checkpoint",
+      "digest": "sha256:0421b21ca3e76e04d14801097e0237c9f775d6d4ae23fa9edd2c34269cde5a9c",
+      "expires_at": "2026-12-13T20:08:35Z"
+    }
+  ],
+  "pullRequests": [
+    {
+      "number": 28,
+      "url": "https://github.com/overurdream-collab/AI-Software-Factory/pull/28",
+      "actor": "github-actions[bot]",
+      "head": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "base": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "state": "open",
+      "merged": false
+    },
+    {
+      "number": 29,
+      "url": "https://github.com/overurdream-collab/AI-Software-Factory/pull/29",
+      "actor": "github-actions[bot]",
+      "head": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "base": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+      "state": "open",
+      "merged": false
+    }
+  ],
+  "checks": [
+    {
+      "id": 141478298482,
+      "name": "Factory P3 independent acceptance",
+      "sha": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "conclusion": "success"
+    },
+    {
+      "id": 141478300471,
+      "name": "Factory P3 independent acceptance",
+      "sha": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "conclusion": "success"
+    }
+  ]
+}

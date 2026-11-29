@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "baseCommit": "4ea4d40ad36739b6d5131a645df1adf3b177c3ca",
+  "crashes": [
+    {
+      "taskId": "clamp",
+      "signal": "SIGKILL",
+      "prNumber": 28,
+      "commitSha": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "leaseExpired": true
+    },
+    {
+      "taskId": "sum",
+      "signal": "SIGKILL",
+      "prNumber": 29,
+      "commitSha": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "leaseExpired": true
+    }
+  ],
+  "deliveries": [
+    {
+      "key": "overurdream-collab/AI-Software-Factory:d0bbe5f292310bc613b7ad9d1e5e7889c04b8a4dbebf7b191a49fe0ae136b7ca",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "branch": "factory/c28216a02778084a7a0c8c6ca9bd0e807d7e14f442c92f83ce9768624fb00762",
+      "commitSha": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "prNumber": 28,
+      "prUrl": "https://github.com/overurdream-collab/AI-Software-Factory/pull/28",
+      "state": "delivered",
+      "checkedCommit": "e12e5de444a25adc49e7d6605d4f2bcb137f5c6b",
+      "checkRunIds": [
+        141478298482
+      ],
+      "replayVerified": true
+    },
+    {
+      "key": "overurdream-collab/AI-Software-Factory:784849f3dd7f9a13859d3d3c326c36b56042864b9a7222397ca0a7fac1dcb7d9",
+      "repository": "overurdream-collab/AI-Software-Factory",
+      "branch": "factory/070a9a832482e90ec891b37f287b73498000bd81db6c81916e7ed0982a85dd7e",
+      "commitSha": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "prNumber": 29,
+      "prUrl": "https://github.com/overurdream-collab/AI-Software-Factory/pull/29",
+      "state": "delivered",
+      "checkedCommit": "fabffe6b52b9478943e7e41a979c206997b1004b",
+      "checkRunIds": [
+        141478300471
+      ],
+      "replayVerified": true
+    }
+  ],
+  "independentAcceptance": true,
+  "continuous24HoursVerified": false
+}
