@@ -166,7 +166,12 @@ export async function runSoakCycle({state,repositoryPath,imageDigest,port=11434,
    const artifact=JSON.parse(evidence.tasks.find(t=>t.id===id).artifact),commit=await remote.commit(REPOSITORY,pr.head);
    assert.equal(commit.parent,REPAIR_BASE);assert.equal(commit.tree,artifact.candidateTree,'fresh repair differs from existing reviewed PR; credentials are required for new delivery');
    heads[id]=pr.head;
-   await git(repo,['fetch','--no-tags','origin','refs/heads/'+branch+':refs/heads/g5-soak-head-'+pr.head],signal);
+   // Public network fetch needs the managed host's HTTPS proxy/CA settings.
+   // The workspace Git helper intentionally strips network configuration.
+   const transportEnv={PATH:process.env.PATH,HOME:'/nonexistent',LC_ALL:'C',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',GIT_TERMINAL_PROMPT:'0'};
+   for(const key of ['HTTPS_PROXY','HTTP_PROXY','ALL_PROXY','NO_PROXY','https_proxy','http_proxy','all_proxy','no_proxy','SSL_CERT_FILE','SSL_CERT_DIR','GIT_SSL_CAINFO'])if(process.env[key])transportEnv[key]=process.env[key];
+   await exec('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','credential.helper=','fetch','--no-tags','https://github.com/'+REPOSITORY+'.git',
+    'refs/heads/'+branch+':refs/heads/g5-soak-head-'+pr.head],{cwd:repo,env:transportEnv,signal,timeout:30000,maxBuffer:1048576});
    assert.equal((await git(repo,['rev-parse','refs/heads/g5-soak-head-'+pr.head],signal)).trim(),pr.head);
   }
   phase='independent-exact-head-verification';
