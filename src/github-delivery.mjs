@@ -30,7 +30,7 @@ export async function deliver({spec,artifact,approval,remote,prepare,baseBranch,
   await checkBase(); await assertLease();
   if(await remote.ref(repository,branch)!==head)throw Error('head changed');
   const finalPRs=await remote.findPRs(request);
-  if(finalPRs.length!==1||finalPRs[0].number!==pr.number||finalPRs[0].state!=='open'||finalPRs[0].head!==head||finalPRs[0].base!==spec.baseCommit)throw Error('PR changed');
+  if(finalPRs.length!==1||finalPRs[0].number!==pr.number||finalPRs[0].state!=='open'||finalPRs[0].head!==head||finalPRs[0].base!==spec.baseCommit||finalPRs[0].repository!==repository||finalPRs[0].headBranch!==branch||finalPRs[0].baseBranch!==baseBranch)throw Error('PR changed');
   return {key,repository,branch,commitSha:head,prNumber:pr.number,prUrl:pr.url,state:passed?'delivered':'pending',...(passed?{checkedCommit:head,checkRunIds:selected.map(cs=>cs[0].id)}:{failure:'required head checks not successful'})};
 }
 

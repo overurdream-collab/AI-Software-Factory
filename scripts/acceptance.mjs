@@ -48,6 +48,13 @@ async function stageTracked(workspace,staging,signal){
  }
  await mkdir(dirname(join(staging,CHECKS)),{recursive:true,mode:0o755});
  await writeFile(join(staging,CHECKS),await readFile(CHECK_SOURCE),{mode:0o644});
+ // Stage F's current process-isolated evaluator even when verifying an older
+ // base tree that predates these helpers. Candidate code cannot supply them.
+ for(const file of ['evaluate.mjs','evaluate-worker.mjs']){
+  const target=join(staging,'fixtures/p3-acceptance',file);
+  await mkdir(dirname(target),{recursive:true,mode:0o755});
+  await writeFile(target,await readFile(new URL('../fixtures/p3-acceptance/'+file,import.meta.url)),{mode:0o644});
+ }
 }
 
 // Injection is exclusively for labelled component tests. Production export below fixes E's Docker runner.
