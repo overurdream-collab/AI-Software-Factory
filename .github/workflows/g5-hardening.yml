@@ -1,0 +1,79 @@
+name: G5 bounded hardening
+on:
+  push:
+    branches: ['coord/g5-hardening-v1']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verifier-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46304663436
+          name: p3-closeout-checkpoint
+          path: ${{ runner.temp }}/p3-accepted
+      - name: Restore the exact accepted image
+        run: |
+          IMAGE=$(node -e 'const e=require(process.argv[1]);if(!/^sha256:[a-f0-9]{64}$/.test(e.imageDigest))process.exit(1);console.log(e.imageDigest)' "$RUNNER_TEMP/p3-accepted/evidence.json")
+          docker pull "node@$IMAGE"
+          docker tag "node@$IMAGE" node:22-alpine
+      - name: Existing real Docker isolation and orphan controls
+        run: node --test test/sandbox.integration.test.mjs
+        env:
+          FACTORY_DOCKER_TEST: '1'
+      - name: Kill the actual verifier and recover the same artifacts
+        run: node scripts/g5-verifier-crash.mjs "$RUNNER_TEMP/p3-accepted/evidence.json" "$RUNNER_TEMP/g5-verifier" 4ea4d40ad36739b6d5131a645df1adf3b177c3ca
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g5-verifier-recovery
+          path: ${{ runner.temp }}/g5-verifier/
+          retention-days: 14
+  model-cancellation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OLLAMA_NO_CLOUD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned local inference and model
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama" "$RUNNER_TEMP/g5-models"
+          curl -fL --retry 2 --max-time 300 --silent --show-error https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf  $RUNNER_TEMP/ollama.tar.zst" | sha256sum --check
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' --exclude='lib/ollama/rocm*'
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+          OLLAMA_HOST=127.0.0.1:11436 OLLAMA_MODELS="$RUNNER_TEMP/g5-models" "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/bootstrap.log" 2>&1 &
+          bootstrap_pid=$!
+          trap 'kill "$bootstrap_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:11436/api/version; then break; fi
+            sleep 1
+          done
+          OLLAMA_HOST=127.0.0.1:11436 "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:1.5b
+          kill "$bootstrap_pid"
+          wait "$bootstrap_pid" || true
+      - name: Observe actual server cancellation and subsequent generation
+        run: node scripts/g5-ollama-cancellation.mjs --binary "$RUNNER_TEMP/ollama/bin/ollama" --models "$RUNNER_TEMP/g5-models" --output "$RUNNER_TEMP/g5-cancellation"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: g5-model-cancellation
+          path: ${{ runner.temp }}/g5-cancellation/
+          retention-days: 14

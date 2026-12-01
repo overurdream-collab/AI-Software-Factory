@@ -3,14 +3,15 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createWorkspace,git,sourceFile,safePath,oid} from './workspace.mjs';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 // All dependencies except generate are operator supplied; runProject must be E's isolated runner in live mode.
-export async function repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,onEvidence=async()=>{}}){
+export async function repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,onEvidence=async()=>{},onArtifact=async()=>{},workspaceContext}){
  if(spec?.version!==1||spec.role!=='dev'||!oid(spec.baseCommit)||!spec.id||!attemptId||!/^[-\w.]+\/[-\w.]+$/.test(spec.repository)||!Array.isArray(spec.allowedPaths)||spec.allowedPaths.length!==1||testPlan?.id!==spec.testPlanId||!Array.isArray(testPlan.commands)||!testPlan.commands.length)throw Error('invalid pilot specification');
  const path=safePath(spec.allowedPaths[0]),{maxAttempts,maxPatchBytes,deadlineMs}=spec.limits;
  if(!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>10||!Number.isSafeInteger(maxPatchBytes)||maxPatchBytes<1||maxPatchBytes>262144||!Number.isSafeInteger(deadlineMs)||deadlineMs<1)throw Error('invalid limits');
  const deadline=AbortSignal.timeout(deadlineMs);signal=signal?AbortSignal.any([signal,deadline]):deadline;
  const commands=structuredClone(testPlan.commands);
  if(commands.some(c=>!Array.isArray(c.argv)||!c.argv.length||c.argv.some(a=>typeof a!=='string'||a.includes('\0'))||typeof c.cwd!=='string'||(c.cwd!=='.'&&!safePath(c.cwd))))throw Error('invalid test plan');
- const {workspace,cleanup}=await createWorkspace({root,repositoryPath,baseCommit:spec.baseCommit,signal});
+ const {workspace,cleanup}=await createWorkspace({root,repositoryPath,baseCommit:spec.baseCommit,signal,workspaceContext});
+ let completedArtifact;
  try{
   const file=await sourceFile(workspace,path,signal);let source=await readFile(file,'utf8'),feedback='';
   const run=async phase=>{
@@ -32,11 +33,15 @@ export async function repairRepository({spec,attemptId,repositoryPath,root,gener
    const candidateTree=(await git(workspace,['write-tree'],signal)).trim();
    const passed=await run('candidate-'+n);
    if((await git(workspace,['write-tree'],signal)).trim()!==candidateTree||await git(workspace,['diff','--name-only'],signal)||await git(workspace,['ls-files','--others','--exclude-standard'],signal))throw Error('runner changed candidate');
-   if(passed)return JSON.stringify({version:2,kind:'repository-patch',taskId:spec.id,attemptId,repository:spec.repository,baseCommit:spec.baseCommit,patch,patchSha256:sha(patch),candidateTree,changedPaths:changed});
+   if(passed){
+    completedArtifact=JSON.stringify({version:2,kind:'repository-patch',taskId:spec.id,attemptId,repository:spec.repository,baseCommit:spec.baseCommit,patch,patchSha256:sha(patch),candidateTree,changedPaths:changed});
+    await onArtifact(completedArtifact);
+    return completedArtifact;
+   }
    source=candidate;feedback='\nPrevious candidate failed the operator test plan. Repair the failure without changing tests.';
   }
   throw Error('repair attempts exhausted');
- }finally{await cleanup();}
+ }finally{await cleanup({artifact:completedArtifact,reason:completedArtifact?'completed-repair':'interrupted-or-failed-repair'});}
 }
 
 // Host-only adapter: use the real A/E factories after coordinator integration.
@@ -47,6 +52,7 @@ export async function executeLiveRepository({spec,attemptId,leaseToken,owner,sto
  const {createProjectRunner}=await import('./sandbox.mjs');
  if(typeof createProjectRunner!=='function')throw Error('E project runner not integrated');
  const generate=ollamaGenerator(providerConfig);
+ const workspaceContext={store,taskId:spec.id,attemptId,leaseToken,owner,clock,root};
  const isolated=createProjectRunner({store,taskId:spec.id,attemptId,leaseToken,owner,clock,imageDigest});
  const persist=async event=>store.transact(state=>{
   const t=state.tasks.find(t=>t.id===spec.id&&t.attemptId===attemptId);
@@ -56,7 +62,7 @@ export async function executeLiveRepository({spec,attemptId,leaseToken,owner,sto
  });
  const runProject=async input=>{
   const {stageProject}=await import('./workspace.mjs');
-  const staged=await stageProject(input.workspace,input.signal);
+  const staged=await stageProject(input.workspace,input.signal,workspaceContext);
   try{
    const result=await isolated({...input,workspace:staged.workspace});
    if(result.runtime!=='docker'||result.imageDigest!==imageDigest)throw Error('unexpected runtime evidence');
@@ -66,13 +72,14 @@ export async function executeLiveRepository({spec,attemptId,leaseToken,owner,sto
  };
  await persist({phase:'started',model:providerConfig?.model??'qwen3:8b',imageDigest});
  try{
-  const artifact=await repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,onEvidence:async({phase,result})=>{
+  const artifact=await repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,workspaceContext,onArtifact:async artifact=>{
+   const p=JSON.parse(artifact);
+   await persist({phase:'candidate-ready',artifact,patchSha256:p.patchSha256,candidateTree:p.candidateTree});
+  },onEvidence:async({phase,result})=>{
    // Candidate-controlled stdout/stderr may contain secrets or forged test counts.
    // Persist only fingerprints and command outcomes; F owns independent raw evidence.
    await persist({phase,runtime:result.runtime,imageDigest:result.imageDigest,commands:result.commands.map(c=>({argv:c.argv,cwd:c.cwd,exitCode:c.exitCode,stdoutSha256:sha(c.stdout??''),stderrSha256:sha(c.stderr??'')}))});
   }});
-  const p=JSON.parse(artifact);
-  await persist({phase:'candidate-ready',artifact,patchSha256:p.patchSha256,candidateTree:p.candidateTree});
   return artifact;
  }catch(error){
   // No exception text from untrusted project/model is persisted.
