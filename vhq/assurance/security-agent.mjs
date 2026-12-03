@@ -135,3 +135,26 @@ export async function runSecurityAgent({repositoryPath,revision,scopePaths,profi
  ];
  return result(reportedRevision,profile,checks,{filesScanned,binaryFiles,bytesRead:bytes});
 }
+
+// Static defensive intake of the exact bytes emitted by trusted local workers.
+// No execution, networking, dependency-query, exploit or secret-value reporting.
+export function scanManagerArtifacts(items){
+ const findings=[];
+ if(!Array.isArray(items)||!items.length||items.length>4)return {agent:'security',status:'blocked',findings,reason:'invalid-artifact-scope'};
+ const targets=[];
+ for(const item of items){
+  if(!['factory-candidate.patch','StatusBadge.tsx','status_badge.dart'].includes(item?.filename)||
+     typeof item.contents!=='string'||!item.contents.trim()||item.contents.includes('\0')||Buffer.byteLength(item.contents)>16384||
+     createHash('sha256').update(item.contents).digest('hex')!==item.sha256)return {agent:'security',status:'blocked',findings:[],reason:'artifact-integrity-mismatch'};
+  targets.push({workerJobId:item.workerJobId,sha256:item.sha256});
+  const lines=item.contents.split('\n');
+  for(let i=0;i<lines.length;i++){
+   const line=lines[i];
+   if(item.filename.endsWith('.patch')&&(!line.startsWith('+')||line.startsWith('+++')))continue;
+   for(const [rule,pattern] of [...credentialRules,...sourceRules]){
+    if(pattern.test(line)&&findings.length<MAX_REPORT)findings.push({filename:item.filename,rule,line:i+1});
+   }
+  }
+ }
+ return {agent:'security',status:findings.length?'fail':'pass',method:'static-supported-patterns-only',findings,targets};
+}

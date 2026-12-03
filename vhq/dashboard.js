@@ -245,40 +245,68 @@ const managerReasons={
  'manager-runtime-unavailable':'تعذر تشغيل النموذج المحلي أو مطابقة البصمة.',
  'manager-plan-unverified':'لم يلتزم مخرج المدير بعقد الخطة.',
  'no-approved-execution-profile':'كوّن المدير الخطة. لا يوجد مسار مصرح لتنفيذ هذا التكليف المفتوح، لذلك لم يوزّع العمل فعليًا.',
- 'interrupted-reconcile':'انقطع العمل قبل تسجيل نتيجة؛ لا إعادة تلقائية.'
+ 'interrupted-reconcile':'انقطع التخطيط؛ لا إعادة تنفيذ غير مؤكدة.',
+ 'worker-or-proof-blocked':'توقفت مرحلة أو غاب دليل مطابق، فلم يسلّم المدير شيئاً.',
+ 'worker-or-proof-failed':'فشل عامل أو فحص؛ لا تسليم.',
+ 'profile-changed':'تغيّر عقد التنفيذ؛ أُوقف الإسناد.',
+ 'supervision-deadline':'انتهت مهلة الإشراف؛ لا إسناد جديد.',
+ 'manager-plan-has-blockers':'أعلن المدير عوائق في خطته، ولم يُسند العمل.'
 };
+const stageLabels={pending:'بانتظار التبعية',intent:'جارٍ تثبيت الإسناد',waiting:'عند الوكيل',passed:'اجتاز',failed:'فشل',blocked:'موقوف'};
+async function managerDownload(id,jobId,filename){
+ const r=await fetch('/api/manager/artifact?id='+encodeURIComponent(id)+'&job='+encodeURIComponent(jobId),{headers:{Authorization:'Bearer '+token}});
+ if(!r.ok)throw Error('artifact');
+ const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
+ a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 async function refreshManager(){
  if(!token)return;
  try{
   const {ok,j}=await api('/api/manager');if(!ok)throw Error('unavailable');
+  const selector=$('manager-profile'),old=selector.value;
+  selector.replaceChildren(new Option('تكليف مفتوح · خطة فقط',''),...(j.profiles||[]).map(x=>new Option(x.title,x.id)));
+  if([...selector.options].some(x=>x.value===old))selector.value=old;
   $('manager-submit').disabled=managerSending||!j.enabled||j.orders.some(x=>x.state==='planning');
   if(!j.enabled)$('manager-note').textContent='المدير غير مفعّل محليًا. لا يوجد تسليم زائف.';
   const box=$('manager-list');box.replaceChildren();
   for(const row of j.orders){
    const card=document.createElement('article');card.className='assurance-job';box.append(card);
-   assuranceText(card,'h3',(row.state==='planning'?'المدير يراجع التكليف':row.plan?'خطة المدير · التنفيذ موقوف':'تكليف موقوف')+' · '+row.id.slice(0,8));
-   if(row.reason)assuranceText(card,'p',managerReasons[row.reason]||'التنفيذ غير مؤكد.');
-   if(row.plan){
-    assuranceText(card,'p',row.plan.objective);
+   const label={planning:'المدير يراجع التكليف',supervising:'المدير يشرف على التنفيذ',completed:'سلّم المدير مخرج النطاق المحدد',failed:'لم يُعتمد',blocked:'موقوف'}[row.state]||row.state;
+   assuranceText(card,'h3',label+' · '+row.id.slice(0,8));
+   if(row.reason)assuranceText(card,'p',managerReasons[row.reason]||('لا يوجد قبول للتنفيذ: '+row.reason));
+   if(row.plan)assuranceText(card,'p',row.plan.objective);
+   if(row.execution?.steps?.length){
+    const list=document.createElement('ul');card.append(list);
+    for(const s of row.execution.steps)assuranceText(list,'li',s.role+' · '+s.task+' · '+(stageLabels[s.state]||s.state)+(s.reason?' · '+s.reason:''));
+   }else if(row.plan){
     const list=document.createElement('ul');card.append(list);
     for(const j of row.plan.jobs)assuranceText(list,'li',j.role+' · '+j.objective+' | معيار القبول: '+j.acceptance);
-    assuranceText(card,'p',row.plan.supervision);
+   }
+   if(row.execution?.receipt){
+    for(const item of row.execution.receipt.artifacts){
+     const btn=assuranceText(card,'button','تنزيل '+item.filename,'secondary');btn.type='button';
+     btn.onclick=()=>managerDownload(row.id,item.workerJobId,item.filename).catch(()=>{$('manager-note').textContent='تعذر تنزيل المخرج؛ تحقق من اتصال اللوحة.';});
+    }
    }
   }
   clearTimeout(managerTimer);
-  if(j.orders.some(x=>x.state==='planning'))managerTimer=setTimeout(refreshManager,2500);
+  if(j.orders.some(x=>['planning','supervising'].includes(x.state)))managerTimer=setTimeout(refreshManager,2300);
  }catch{$('manager-submit').disabled=true;$('manager-note').textContent='تعذر التحقق من مكتب المدير.';}
 }
 $('manager-refresh').onclick=refreshManager;
 $('manager-submit').onclick=async()=>{
  if(!token||managerSending)return;
- const brief=$('manager-brief').value.trim();if(!brief)return;
- managerPending=managerPending?.brief===brief?managerPending:{id:crypto.randomUUID(),brief};
+ const brief=$('manager-brief').value.trim(),profile=$('manager-profile').value||null;if(!brief)return;
  managerSending=true;$('manager-submit').disabled=true;
  try{
-  const {ok,j}=await api('/api/manager',{...managerPending,confirm:'send-once-to-manager'});
+  const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([profile,brief])));
+  const key='vhq-manager-'+Array.from(new Uint8Array(d)).map(b=>b.toString(16).padStart(2,'0')).join('');
+  let id=managerPending?.key===key?managerPending.id:crypto.randomUUID();
+  try{id=sessionStorage.getItem(key)||id;sessionStorage.setItem(key,id);}catch{}
+  managerPending={id,key};
+  const {ok,j}=await api('/api/manager',{id,brief,...(profile?{profile}:{}),confirm:'send-once-to-manager'});
   $('manager-note').textContent=ok?'سُلّم تكليف واحد للمدير: '+j.order.id.slice(0,8)+' · راقب حالته.':'تعذر التسليم إلى المدير.';
-  if(ok)managerPending=null;
+  if(ok){managerPending=null;try{sessionStorage.removeItem(key);}catch{}}
  }catch{$('manager-note').textContent='النتيجة غير مؤكدة؛ أعد المحاولة بنفس التكليف للتحقق من نفس المعرّف.';}
  finally{managerSending=false;await refreshManager();}
 };

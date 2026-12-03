@@ -92,7 +92,7 @@ export function validateCodingEvidence({context,state,imageDigest}){
     f.baseCommit!==CODING_PILOT_REVISION||f.taskId!==ID||f.attemptId!==artifact.attemptId||
     f.candidateTree!==artifact.candidateTree||f.patchSha256!==artifact.patchSha256||
     cases?.total!==7||cases?.passed!==7||cases?.failed!==0||cases?.skipped!==0||cases?.todo!==0)return null;
- return {taskId:ID,candidateTree:artifact.candidateTree,artifactSha256:context.artifactSha256,testsPassed:7,model:MODEL,runtime:'docker',published:false};
+ return {taskId:ID,candidateTree:artifact.candidateTree,artifactSha256:context.artifactSha256,patchSha256:artifact.patchSha256,testsPassed:7,model:MODEL,runtime:'docker',published:false};
 }
 
 /** A fixed pilot, not a generic shell, provider, or task-text dispatcher. */

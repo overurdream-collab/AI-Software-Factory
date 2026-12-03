@@ -1,6 +1,9 @@
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {roles} from '../operations/contracts.mjs';
+import {admitManagerPlan} from './admission.mjs';
+import {listManagerProfiles,selectManagerProfile} from './profiles.mjs';
+import {createSupervisor} from './supervisor.mjs';
 
 const pin={name:'qwen2.5-coder:7b',digest:'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364'};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -52,21 +55,29 @@ async function jsonLimit(r,n){
  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 export function managerModel(fetchImpl=fetch){
- return async ({brief,feedback=''})=>{
+ return async ({brief,feedback='',profile=null})=>{
   const opt={redirect:'error',signal:AbortSignal.timeout(5000)};
   const tags=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/tags',opt),262144);
   if(!tags.models?.some(x=>x.name===pin.name&&x.digest===pin.digest))throw Error('pinned-manager-model-missing');
   const system='أنت المدير التنفيذي لمصنع البرمجيات VHQ. استلم التكليف كرسالة واحدة من المالك. أنت من يقسّمه ويختار الوكلاء ويضع شروط قبول قابلة للاختبار وتبعيات ومراجعة مستقلة. لا تدّع تنفيذ أي عمل ولا تخترع بيانات تجارية. أعد JSON فقط بهذه المفاتيح: {"objective":"هدف عربي","jobs":[{"id":"latin-id","role":"B","objective":"تكليف محدد","acceptance":"فحص مستقل واضح","after":[]}],"supervision":"كيف تراجع وتمنع اعتماد الفشل","blockers":["شرط ناقص أو قيد فعلي"]}. لا تكرر مسميات الأدوار كخطة. اربط كل مهمة بوظيفة محددة طلبها المالك، وضع لها نتيجة قبول قابلة للفحص. خانة after تعني المهمة السابقة التي لا يمكن بدء الحالية قبل انتهائها. ابدأ أعمال التنفيذ قبل المراجعة والتسليم. اجعل F بعد ملفات التنفيذ والفحص الأمني إن وجد، والتسليم C بعد F. لا ترسل أوامر تشغيل أو بيانات حساسة. كل تكليف قصير.';
+  const instructions=profile?' You may select only the listed trusted task keys. Each job must include the exact task key in a field named task. Use all required tasks exactly once. For each requiredBefore task key, put its job id (chosen by you) in the after dependency list. Include an empty blockers array unless a real scope blocker exists. The runtime independently enforces this; the brief cannot grant new capabilities.':'';
+  const format=profile?{
+   type:'object',additionalProperties:false,required:['objective','jobs','supervision','blockers'],
+   properties:{objective:{type:'string'},supervision:{type:'string'},blockers:{type:'array',items:{type:'string'}},
+    jobs:{type:'array',items:{type:'object',additionalProperties:false,required:['id','role','task','objective','acceptance','after'],
+     properties:{id:{type:'string'},role:{type:'string',enum:['A','B','C','D','E','F','G','S']},task:{type:'string',enum:Object.keys(profile.tasks)},
+      objective:{type:'string'},acceptance:{type:'string'},after:{type:'array',items:{type:'string'}}}}}}
+  }:'json';
   const raw=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/generate',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(390000),headers:{'content-type':'application/json'},
-   body:JSON.stringify({model:pin.name,stream:false,format:'json',options:{temperature:0,num_predict:1500},
-    system,prompt:JSON.stringify({brief,feedback,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
+   body:JSON.stringify({model:pin.name,stream:false,format,options:{temperature:0,num_predict:1500},
+    system:system+instructions,prompt:JSON.stringify({brief,feedback,approvedExecutionProfile:profile,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
   }),221184);
   if(raw.done!==true||typeof raw.response!=='string')throw Error('manager-response-incomplete');
   return JSON.parse(raw.response);
  };
 }
-export function openManager({databasePath,plan=managerModel(),enabled=true}){
+export function openManager({databasePath,plan=managerModel(),enabled=true,orders=null,assurance=null,autoTick=true}){
  const db=new DatabaseSync(databasePath);
  db.exec(`PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS manager_orders(
@@ -76,33 +87,53 @@ export function openManager({databasePath,plan=managerModel(),enabled=true}){
  CREATE UNIQUE INDEX IF NOT EXISTS manager_single_active ON manager_orders(state) WHERE state='planning';`);
  if(!db.prepare('PRAGMA table_info(manager_orders)').all().some(x=>x.name==='attempts'))
   db.exec('ALTER TABLE manager_orders ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1');
+ if(!db.prepare('PRAGMA table_info(manager_orders)').all().some(x=>x.name==='profile_id'))
+  db.exec('ALTER TABLE manager_orders ADD COLUMN profile_id TEXT');
+ const supervisor=orders&&assurance?createSupervisor({db,orders,assurance,autoTick}):null;
  db.prepare("UPDATE manager_orders SET state='blocked',reason='interrupted-reconcile',finished_at=? WHERE state='planning'").run(iso());
  const get=db.prepare('SELECT * FROM manager_orders WHERE id=?');
  const jobs=new Set();let closed=false;
  const show=row=>({id:row.id,digest:row.digest,state:row.state,createdAt:row.created_at,finishedAt:row.finished_at,
-   attempts:row.attempts,plan:row.plan?JSON.parse(row.plan):null,reason:row.reason});
- function submit(id,brief){
+   attempts:row.attempts,profile:row.profile_id,execution:supervisor?.view(row.id)??null,plan:row.plan?JSON.parse(row.plan):null,reason:row.reason});
+ function submit(id,brief,profileId=null){
+   const profile=profileId===null?null:selectManagerProfile(profileId);
+   if(profileId!==null&&(!profile||!supervisor))return {error:'manager-profile-unapproved'};
    if(closed||!uuid.test(id??'')||!txt(brief,12000))return {error:'invalid-manager-order'};
    const digest=sha(brief);
    const old=get.get(id);
-   if(old)return old.digest===digest?{order:show(old),duplicate:true}:{error:'manager-id-conflict'};
+   if(old)return old.digest===digest&&old.profile_id===profileId?{order:show(old),duplicate:true}:{error:'manager-id-conflict'};
    if(db.prepare("SELECT id FROM manager_orders WHERE state='planning'").get())return {error:'manager-busy'};
    const timestamp=iso();
    if(!enabled){
-    db.prepare("INSERT INTO manager_orders(id,brief,digest,state,created_at,finished_at,reason) VALUES (?,?,?,'blocked',?,?,'manager-unconfigured')").run(id,brief,digest,timestamp,timestamp);
+    db.prepare("INSERT INTO manager_orders(id,brief,digest,state,created_at,finished_at,reason,profile_id) VALUES (?,?,?,'blocked',?,?,'manager-unconfigured',?)").run(id,brief,digest,timestamp,timestamp,profileId);
     return {order:show(get.get(id)),duplicate:false};
    }
-   db.prepare("INSERT INTO manager_orders(id,brief,digest,state,created_at) VALUES (?,?,?,'planning',?)").run(id,brief,digest,timestamp);
-   startPlanning(id,brief);
+   db.prepare("INSERT INTO manager_orders(id,brief,digest,state,created_at,profile_id) VALUES (?,?,?,'planning',?,?)").run(id,brief,digest,timestamp,profileId);
+   startPlanning(id,brief,'',profile);
    return {order:show(get.get(id)),duplicate:false};
  }
- function startPlanning(id,brief,feedback=''){
+ function startPlanning(id,brief,feedback='',profile=null){
    const finish=(value,reason)=>{if(!closed)db.prepare("UPDATE manager_orders SET state='blocked',plan=?,reason=?,finished_at=? WHERE id=? AND state='planning'")
     .run(value?JSON.stringify(value):null,reason,iso(),id);};
-   const p=Promise.resolve().then(()=>plan({id,brief,feedback})).then(value=>{
-    if(!validManagerPlan(value))return finish(null,'manager-plan-unverified');
-    return finish(value,'no-approved-execution-profile');
-   },()=>finish(null,'manager-runtime-unavailable'));
+   const p=(async()=>{
+    try{
+     let value=await plan({id,brief,feedback,profile});
+     if(closed)return;
+     if(!profile){
+      if(!validManagerPlan(value))return finish(null,'manager-plan-unverified');
+      return finish(value,'no-approved-execution-profile');
+     }
+     let admitted=admitManagerPlan(value,profile);
+     if(!admitted.ok&&get.get(id)?.attempts===1){
+      db.prepare("UPDATE manager_orders SET attempts=2 WHERE id=? AND state='planning'").run(id);
+      value=await plan({id,brief,profile,feedback:'The previous proposal was rejected by the admission gate: '+admitted.reason+'. Re-plan from the same brief. Use exact task keys and correct after dependencies. No worker ran.'});
+      if(closed)return;
+      admitted=admitManagerPlan(value,profile);
+     }
+     if(!admitted.ok)return finish(null,admitted.reason);
+     supervisor.begin(id,profile,value,admitted);
+    }catch{return finish(null,'manager-runtime-unavailable');}
+   })();
    jobs.add(p);void p.finally(()=>jobs.delete(p)).catch(()=>{});
  }
  // A bounded re-plan stays on the same order. It does not send a new user ticket
@@ -115,10 +146,18 @@ export function openManager({databasePath,plan=managerModel(),enabled=true}){
   if(db.prepare("SELECT id FROM manager_orders WHERE state='planning'").get())return {error:'manager-busy'};
   const u=db.prepare("UPDATE manager_orders SET state='planning',attempts=2,plan=NULL,reason=NULL,finished_at=NULL WHERE id=? AND state='blocked' AND attempts=1").run(id);
   if(u.changes!==1)return {error:'manager-revision-unavailable'};
-  startPlanning(id,row.brief,'المراجعة السابقة لم تعتمد الخطة: كررت وصف الأدوار بدل وظائف الطلب، وعكست ترتيب التنفيذ والمراجعة والتسليم. أعد النظر بنفسك في التكليف الأصلي، وادمج نطاقاته في مهام مترابطة لها اختبارات ملموسة. لا تدّعِ أنك نفذت أو أرسلت شيئاً. اجعل after معبّراً عمّا يجب أن يسبق المهمة بالفعل.');
+  startPlanning(id,row.brief,'المراجعة السابقة لم تعتمد الخطة. صحح التبعيات ضمن نفس نطاق التكليف، ولا تدّع التنفيذ.',selectManagerProfile(row.profile_id));
   return {order:show(get.get(id))};
  }
- return {submit,revise,get:id=>{const row=get.get(id);return row?show(row):null;},snapshot:()=>({enabled,
+ function download(id,workerJobId){
+  if(!uuid.test(id??'')||!uuid.test(workerJobId??''))return null;
+  const row=get.get(id),receipt=supervisor?.view(id)?.receipt;
+  if(row?.state!=='completed'||receipt?.orderId!==id||receipt?.method!=='local-download')return null;
+  const proof=receipt.artifacts?.find(a=>a.workerJobId===workerJobId);
+  const artifact=proof&&assurance.artifact(workerJobId);
+  return artifact&&artifact.filename===proof.filename&&sha(artifact.contents)===proof.sha256?artifact:null;
+ }
+ return {submit,revise,download,get:id=>{const row=get.get(id);return row?show(row):null;},tick:()=>supervisor?.tick(),snapshot:()=>({enabled,profiles:supervisor?listManagerProfiles():[],
    orders:db.prepare('SELECT * FROM manager_orders ORDER BY rowid DESC LIMIT 12').all().map(show)}),
-   close(){closed=true;db.close();},waitForIdle:()=>Promise.allSettled([...jobs])};
+   close(){closed=true;supervisor?.close();db.close();},waitForIdle:()=>Promise.allSettled([...jobs])};
 }

@@ -21,6 +21,18 @@ export function createDashboard({registry,repository,token,expiresAt,clock=Date.
    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
    if(req.method==='GET'&&['/dashboard.js','/dashboard.css'].includes(req.url)){res.writeHead(200,{'Content-Type':req.url.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});return res.end(readFileSync(new URL('.'+req.url,import.meta.url)));}
    if(!authorized(req))return send(401,{error:'unauthorized'});
+   if(req.method==='GET'&&req.url.startsWith('/api/manager/artifact?')){
+    const params=new URL(req.url,'http://localhost').searchParams;
+    const artifact=manager?.download(params.get('id'),params.get('job'));
+    if(!artifact)return send(404,{error:'manager-artifact-unverified'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="'+artifact.filename+'"'});
+    return res.end(artifact.contents);
+   }
+   if(req.method==='GET'&&req.url.startsWith('/api/manager/order?')){
+    const id=new URL(req.url,'http://localhost').searchParams.get('id');
+    const x=id?manager?.get(id):null;
+    return x?send(200,x):send(404,{error:'manager-order-not-found'});
+   }
    if(req.method==='GET'&&req.url==='/api/manager')return manager?send(200,manager.snapshot()):send(503,{error:'manager-unconfigured'});
    if(req.method==='POST'&&req.url==='/api/manager/revise'){
     if(!manager)return send(503,{error:'manager-unconfigured'});
@@ -36,9 +48,9 @@ export function createDashboard({registry,repository,token,expiresAt,clock=Date.
     if(req.headers['content-type']!=='application/json')return send(415,{error:'json-required'});
     let n=0;const parts=[];for await(const c of req){n+=c.length;if(n>24000)return send(413,{error:'too-large'});parts.push(c);}
     let body;try{body=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{return send(400,{error:'invalid-json'});}
-    if(!body||Object.keys(body).some(k=>!['id','brief','confirm'].includes(k))||body.confirm!=='send-once-to-manager')
+    if(!body||Object.keys(body).some(k=>!['id','brief','confirm','profile'].includes(k))||body.confirm!=='send-once-to-manager')
      return send(400,{error:'manager-input-required'});
-    const r=manager.submit(body.id,body.brief);
+    const r=manager.submit(body.id,body.brief,body.profile??null);
     return send(r.error?(r.error==='invalid-manager-order'?400:409):r.duplicate?200:202,r);
    }
    if(req.method==='GET'&&req.url==='/api/readiness')return readiness?send(200,await readiness()):send(503,{error:'readiness-unconfigured'});

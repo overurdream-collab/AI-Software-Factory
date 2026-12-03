@@ -30,7 +30,7 @@ const frontend=createFrontendAgent({images:frontendImages});
 const assurance=openAssurance({repositoryPath,frontend,frontendProfiles,databasePath:process.env.VHQ_ASSURANCE_DB||'vhq-assurance.sqlite',dispatch});
 const workOrders=openWorkOrders({databasePath:process.env.VHQ_ORDERS_DB||'vhq-orders.sqlite',assurance});
 const readiness=createReadiness({assurance,orders:workOrders,frontendImages,buildImage:process.env.VHQ_CODING_IMAGE_DIGEST});
-const manager=openManager({databasePath:process.env.VHQ_MANAGER_DB||'vhq-manager.sqlite',enabled:process.env.VHQ_MANAGER_LOCAL==='1'});
+const manager=openManager({orders:workOrders,assurance,databasePath:process.env.VHQ_MANAGER_DB||'vhq-manager.sqlite',enabled:process.env.VHQ_MANAGER_LOCAL==='1'});
 const observations={'deepseek-v4.1-flash-free':'quota-reported'};
 let probing=false;
 async function probeModel(modelID){

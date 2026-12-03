@@ -1,0 +1,57 @@
+name: VHQ manager live orchestration
+on:
+  push:
+    branches: ['dot/vhq-manager-orchestration']
+permissions:
+  contents: read
+jobs:
+  live:
+    name: Manager orchestration · ${{ matrix.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 34
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[react-only]') && '["react-proof"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter-proof"]' || contains(github.event.head_commit.message, '[build-only]') && '["build-proof"]' || '["react-proof","flutter-proof","build-proof"]') }}
+    env:
+      PROFILE: ${{ matrix.profile }}
+      CHROME_BIN: /usr/bin/google-chrome
+      OLLAMA_NO_CLOUD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run unit, policy, and recovery gates
+        run: node --test vhq/*.test.mjs vhq/assurance/*.test.mjs vhq/frontend/*.test.mjs vhq/operations/*.test.mjs vhq/manager/*.test.mjs
+      - name: Install browser driver only
+        run: npm install --no-save --ignore-scripts --no-package-lock playwright-core@1.62.1
+      - name: Build matching independent framework image
+        if: matrix.profile != 'build-proof'
+        run: |
+          framework="${PROFILE%-proof}"
+          docker build -t vhq-manager-"$framework":verified "vhq/frontend/$framework"
+          image_id=$(docker image inspect --format '{{.Id}}' vhq-manager-"$framework":verified)
+          echo "VHQ_FRONTEND_${framework^^}_IMAGE=$image_id" >> "$GITHUB_ENV"
+      - name: Prepare isolated build pilot runtime
+        if: matrix.profile == 'build-proof'
+        run: |
+          docker pull node:22-alpine
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' node:22-alpine)
+          echo "VHQ_CODING_IMAGE_DIGEST=${image#*@}" >> "$GITHUB_ENV"
+          echo 'VHQ_CODING_PILOT=1' >> "$GITHUB_ENV"
+      - name: Start pinned loopback manager and worker model
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama"
+          curl -fLsS --retry 2 --max-time 300 https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' --exclude='lib/ollama/rocm*'
+          OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$RUNNER_TEMP/ollama-models" "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version && break; sleep 1; done
+          curl -fsS http://127.0.0.1:11434/api/version
+          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:7b
+      - name: Verify one real manager order end to end
+        run: node vhq/manager/browser-live.mjs "$PROFILE"

@@ -102,7 +102,7 @@ export function openWorkOrders({databasePath,assurance,autoTick=true}){
  }
  const safeTick=()=>{try{tick();}catch{/* durable state is retained; next tick may recover observation only. */}};
  if(autoTick){timer=setInterval(safeTick,1200);timer.unref();queueMicrotask(safeTick);}
- return {submit,tick,close(){closed=true;clearInterval(timer);db.close();},
+ return {submit,tick,get(id){const row=one.get(id);return row?view(row):null;},close(){closed=true;clearInterval(timer);db.close();},
   snapshot(){return {contractVersion,catalog:taskCatalog,orders:db.prepare('SELECT * FROM work_orders ORDER BY rowid DESC LIMIT 24').all().map(view)};},
   health(){return db.prepare('PRAGMA quick_check(1)').get()?.quick_check==='ok';}};
 }

@@ -44,7 +44,7 @@ test('unapproved origin is blocked before Docker or an inference request', async
 test('clean bounded result includes no patch or remote delivery claim',()=>{
  const valid=evidence();
  assert.deepEqual(validateCodingEvidence(valid),{taskId,candidateTree:'a'.repeat(40),
-  artifactSha256:valid.context.artifactSha256,testsPassed:7,model:'qwen2.5-coder:7b',runtime:'docker',published:false});
+  artifactSha256:valid.context.artifactSha256,patchSha256:valid.context.artifact.patchSha256,testsPassed:7,model:'qwen2.5-coder:7b',runtime:'docker',published:false});
 });
 test('different commit, altered patch, substituted verifier, or missing attestation are blocked',()=>{
  const mutations=[
