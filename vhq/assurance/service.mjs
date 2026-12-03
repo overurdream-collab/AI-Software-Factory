@@ -61,6 +61,13 @@ export function openAssurance({repositoryPath,databasePath,dispatch,frontend=nul
  const finish=db.prepare('UPDATE assurance_jobs SET state=?,finished=?,result=? WHERE id=? AND state=\'running\'');
  const pending=new Set();
  let closed=false;
+ function getJob(id){
+  const row=db.prepare('SELECT * FROM assurance_jobs WHERE id=?').get(id);
+  if(!row)return null;
+  if(!row.result)return {...row,result:null};
+  const {patch,...result}=JSON.parse(row.result);
+  return {...row,result:{...result,artifactAvailable:typeof patch==='string'}};
+ }
  function snapshot(){
   return {repository:pilot.repository,revision:pilot.revision,scope:'pilot-only',codingConfigured:typeof dispatch==='function',frontendProfiles,jobs:select.all().map(x=>{
    if(!x.result)return {...x,result:null};
@@ -110,5 +117,5 @@ export function openAssurance({repositoryPath,databasePath,dispatch,frontend=nul
   return filename?{filename,contents:result.patch}:null;
  }
  const close=()=>{closed=true;db.close();};
- return {snapshot,start,artifact,close,waitForIdle:()=>Promise.allSettled([...pending])};
+ return {snapshot,getJob,start,artifact,close,waitForIdle:()=>Promise.allSettled([...pending])};
 }

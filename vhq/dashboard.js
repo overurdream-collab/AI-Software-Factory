@@ -77,7 +77,7 @@ $('probe-model').onclick=async()=>{const modelID=$('model').value;if(!openCodeRe
 $('models-refresh').onclick=async()=>{const b=$('models-refresh');b.disabled=true;try{await Promise.allSettled([refreshModels(),refreshProviders(),refreshDeepseek()]);setEngine('codex','غير متحقق','neutral');$('detail-codex').textContent='آخر بلاغ: نفاد الحصة؛ لا يوجد موصل فحص مباشر.';$('model-codex').replaceChildren(new Option('غير مربوط',''));}finally{b.disabled=false;}};
 $('kind').onchange=refreshModels;
 async function refresh(){try{const {ok,j,status}=await api('/api/status');if(!ok){$('status').textContent=status===401?'رمز الدخول غير صحيح أو انتهت صلاحيته':'فشل الاتصال HTTP '+status;$('tasks').replaceChildren();return;}$('test-intake-panel').hidden=!j.testIntakeEnabled;$('test-intake-submit').disabled=!j.testIntakeEnabled;$('status').textContent=j.repository+' | '+(j.providers==='opencode-pilot-enabled'?'OpenCode: اختبار مجاني مفعّل':'المحركات غير متصلة')+' | الميزانية الإضافية: $0';$('tasks').replaceChildren();for(const t of j.assignments){const a=document.createElement('article');a.textContent=t.goal+' — '+t.state+' — '+t.projectId;if(t.pilot){const p=document.createElement('p');p.textContent='اختبار الجمع المعزول: '+t.pilot.state+(t.pilot.evidence?.passed?' | اختبارات ناجحة: '+t.pilot.evidence.passed:'');a.append(p);}else if(j.providers==='opencode-pilot-enabled'&&t.projectId==='pilot'&&t.kind==='coding'&&t.state==='queued'&&!t.deps.length){const b=document.createElement('button');b.textContent='تشغيل اختبار الجمع بالنموذج المختار';b.onclick=async()=>{const modelID=$('model').value;if(!modelID){say('اختر النموذج أولاً');return;}if(!confirm('تشغيل اختبار جمع رقمين ثابت فقط؛ لا ترسل بيانات المشروع ولا تنفذ التكليف العام. لا تستخدم أرصدة مدفوعة.'))return;b.disabled=true;say('جارٍ اختبار المحرك...');try{const {ok,j}=await api('/api/pilot',{id:t.id,confirm:'synthetic-addition-only',modelID});say(ok?'نجح الاختبار المعزول؛ لم يتم تسليم مشروع':('توقف الاختبار: '+(j.error||j.state)));}catch{say('انقطع الاتصال؛ راجع الحالة ولا تكرر التنفيذ');}await refresh();await refreshModels();};a.append(b);}$('tasks').append(a);}}catch{$('status').textContent='الاتصال غير متاح';$('tasks').replaceChildren();}}
-$('connect').onclick=()=>{token=$('token').value.trim();$('token').value='';refresh();$('models-refresh').onclick();refreshAgents();refreshRuntime();refreshAssurance();clearInterval(runtimeTimer);runtimeTimer=setInterval(refreshRuntime,10000);};$('refresh').onclick=refresh;
+$('connect').onclick=()=>{token=$('token').value.trim();$('token').value='';refresh();$('models-refresh').onclick();refreshAgents();refreshRuntime();refreshAssurance();refreshOrders();refreshReadiness();clearInterval(runtimeTimer);runtimeTimer=setInterval(refreshRuntime,10000);};$('refresh').onclick=refresh;
 $('goal').oninput=()=>{pending=null;};
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 $('voice').disabled=!Speech;
@@ -171,3 +171,70 @@ $('assurance-coding').onclick=()=>{if(confirm('تشغيل مهمة برمجية 
 $('assurance-refresh').onclick=refreshAssurance;
 
 for(const framework of ['react','flutter'])$('frontend-'+framework).onclick=()=>{if(confirm('تشغيل مسار الواجهات التجريبي في عزل محلي من دون دمج أو نشر؟'))void startAssurance('coding',framework);};
+
+const orderLabels={queued:'محفوظة في الطابور',dispatching:'يُسند للوكيل',running:'الوكيل ينفذ',completed:'اجتازت القبول',failed:'لم تُعتمد',blocked:'متوقفة'};
+const roleLabels={operational:'يعمل في النطاق المحدد',preflight:'متطلبات أولية فقط',blocked:'غير متاح',manual:'يدوي من هذه اللوحة'};
+let orderBusy=false,orderTimer=null;
+function externalProof(parent,url,label){
+ if(!url?.startsWith('https://github.com/overurdream-collab/AI-Software-Factory/'))return;
+ const a=assuranceText(parent,'a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+}
+async function refreshReadiness(){
+ if(!token)return;
+ try{
+  const {ok,j}=await api('/api/readiness');if(!ok)throw Error('unavailable');
+  const box=$('readiness-list');box.replaceChildren();
+  $('readiness-state').textContent='آخر تحقق: '+new Date(j.checkedAt).toLocaleString('ar-YE')+' · التشغيل محلي ومحدود بالمسارات المصرح بها.';
+  for(const role of j.roles){
+   const card=document.createElement('article');card.className='assurance-job';box.append(card);
+   assuranceText(card,'h3',role.id+' · '+role.name+' · '+(roleLabels[role.state]||role.state));
+   assuranceText(card,'p',role.summary);
+   assuranceText(card,'small','المدخل: '+role.inputs+' | دليل الإتمام: '+role.done,'assurance-meta');
+   if(role.frameworks)assuranceText(card,'p','صورة React: '+(role.frameworks.react?'موجودة':'غير متحققة')+' · صورة Flutter: '+(role.frameworks.flutter?'موجودة':'غير متحققة'));
+   if(role.previous)externalProof(card,role.previous,'دليل سابق');
+   if(role.previousReact)externalProof(card,role.previousReact,'تأهيل React');
+   if(role.previousFlutter)externalProof(card,role.previousFlutter,'تأهيل Flutter');
+  }
+ }catch{$('readiness-list').replaceChildren();$('readiness-state').textContent='تعذر التحقق الآن؛ لا تعتمد قراءة سابقة.';}
+}
+function renderOrders(j){
+ const select=$('order-task'),keep=select.value;
+ select.replaceChildren(...Object.entries(j.catalog).map(([key,item])=>new Option(item.title+' | '+item.role,key)));
+ if(Object.hasOwn(j.catalog,keep))select.value=keep;
+ select.disabled=false;$('order-submit').disabled=orderBusy;
+ const box=$('order-list');box.replaceChildren();
+ if(!j.orders.length)assuranceText(box,'p','لا توجد تكليفات بعد.');
+ for(const order of j.orders){
+  const card=document.createElement('article');card.className='assurance-job';box.append(card);
+  assuranceText(card,'h3',order.title+' · '+(orderLabels[order.state]||order.state));
+  assuranceText(card,'small',order.role+' · '+order.id.slice(0,8),'assurance-meta');
+  if(order.reason)assuranceText(card,'p',order.reason);
+  if(order.evidence?.summary)assuranceText(card,'p',order.evidence.summary);
+  const timeline=document.createElement('ul');card.append(timeline);
+  for(const e of order.events)assuranceText(timeline,'li',(orderLabels[e.state]||e.state)+' · '+new Date(e.at).toLocaleTimeString('ar-YE'));
+  if(order.jobId){
+   const detail=assuranceText(card,'a','أدلة الوكيل');detail.href='#assurance';detail.onclick=()=>void refreshAssurance();
+  }
+ }
+ clearTimeout(orderTimer);
+ if(j.orders.some(o=>['queued','dispatching','running'].includes(o.state)))orderTimer=setTimeout(refreshOrders,2400);
+}
+async function refreshOrders(){
+ if(!token){$('order-notice').textContent='أدخل رمز المشغّل أولًا.';return;}
+ try{const {ok,j,status}=await api('/api/work-orders');if(!ok)throw Error(status===401?'auth':'unavailable');renderOrders(j);}
+ catch{$('order-submit').disabled=true;$('order-notice').textContent='تعذر تحميل سجل التكليفات؛ لا تكرر طلبًا غير مؤكد.';}
+}
+$('order-submit').onclick=async()=>{
+ if(orderBusy||!token||!$('order-task').value)return;
+ const task=$('order-task').value,k='vhq-pending-order-'+task;
+ let id=crypto.randomUUID();
+ try{id=sessionStorage.getItem(k)||id;sessionStorage.setItem(k,id);}catch{}
+ orderBusy=true;$('order-submit').disabled=true;
+ try{
+  const {ok,j}=await api('/api/work-orders',{id,task,confirm:'queue-authorized-task'});
+  $('order-notice').textContent=ok?'تم تسجيل الطلب '+j.order.id.slice(0,8)+'؛ راقب انتقاله للتنفيذ.':j.error==='capacity'?'الطابور ممتلئ. لم يبدأ طلب جديد.':'رفضت اللوحة التكليف.';
+  if(ok)try{sessionStorage.removeItem(k);}catch{}
+ }catch{$('order-notice').textContent='النتيجة غير مؤكدة. عند إعادة الضغط يُستخدم نفس معرّف الطلب.';}
+ finally{orderBusy=false;await refreshOrders();await refreshAssurance();void refreshReadiness();}
+};
+$('order-refresh').onclick=()=>{void refreshOrders();void refreshAssurance();void refreshReadiness();};

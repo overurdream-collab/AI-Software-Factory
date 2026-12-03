@@ -9,7 +9,7 @@ import {getDeepSeekBalance} from './deepseek-direct.mjs';
 import {runPilot} from './opencode-pilot.mjs';
 import {prepareInteraction} from './interaction.mjs';
 const html=readFileSync(new URL('./dashboard.html',import.meta.url));
-export function createDashboard({registry,repository,token,expiresAt,clock=Date.now,pilotEnabled=false,pilotRunner=runPilot,modelLister=null,probeModel=null,deepseekBalance=getDeepSeekBalance,providerInspector=inspectProviders,routerPilot=runOpenRouterPilot,agentActivity=readAgentActivity,runtimeReader=readRuntime,testIntake=null,assurance=null}){
+export function createDashboard({registry,repository,token,expiresAt,clock=Date.now,pilotEnabled=false,pilotRunner=runPilot,modelLister=null,probeModel=null,deepseekBalance=getDeepSeekBalance,providerInspector=inspectProviders,routerPilot=runOpenRouterPilot,agentActivity=readAgentActivity,runtimeReader=readRuntime,testIntake=null,assurance=null,workOrders=null,readiness=null}){
  if(typeof token!=='string'||token.length<32||!Number.isSafeInteger(expiresAt))throw Error('operator token and expiry required');
  const authorized=req=>{const a=Buffer.from(req.headers.authorization||'');const b=Buffer.from('Bearer '+token);return a.length===b.length&&timingSafeEqual(a,b)&&clock()<expiresAt;};
  let routerAttempted=false;
@@ -21,6 +21,18 @@ export function createDashboard({registry,repository,token,expiresAt,clock=Date.
    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
    if(req.method==='GET'&&['/dashboard.js','/dashboard.css'].includes(req.url)){res.writeHead(200,{'Content-Type':req.url.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});return res.end(readFileSync(new URL('.'+req.url,import.meta.url)));}
    if(!authorized(req))return send(401,{error:'unauthorized'});
+   if(req.method==='GET'&&req.url==='/api/readiness')return readiness?send(200,await readiness()):send(503,{error:'readiness-unconfigured'});
+   if(req.method==='GET'&&req.url==='/api/work-orders')return workOrders?send(200,workOrders.snapshot()):send(503,{error:'queue-unconfigured'});
+   if(req.method==='POST'&&req.url==='/api/work-orders'){
+    if(!workOrders)return send(503,{error:'queue-unconfigured'});
+    if(req.headers['content-type']!=='application/json')return send(415,{error:'json-required'});
+    let n=0;const parts=[];for await(const c of req){n+=c.length;if(n>1024)return send(413,{error:'too-large'});parts.push(c);}
+    let body;try{body=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{return send(400,{error:'invalid-json'});}
+    if(!body||Object.keys(body).some(k=>!['id','task','confirm'].includes(k))||body.confirm!=='queue-authorized-task')
+     return send(400,{error:'approved-task-required'});
+    const r=workOrders.submit(body.id,body.task);
+    return send(r.error?(r.error==='invalid-order'?400:409):r.duplicate?200:202,r);
+   }
    if(req.method==='GET'&&req.url==='/api/assurance')return assurance?send(200,assurance.snapshot()):send(503,{error:'assurance-unconfigured'});
    if(req.method==='GET'&&req.url.startsWith('/api/assurance/artifact?')){
     const id=new URL(req.url,'http://localhost').searchParams.get('id');
