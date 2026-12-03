@@ -44,3 +44,19 @@ test('authenticated manager inbox rejects decomposed commands from HTTP callers'
  assert.equal((await post(payload)).status,202);
  await manager.waitForIdle();
 });
+test('rejects the manager putting GitHub delivery before implementation and QA',()=>{
+ const c={id:'publish',role:'C',objective:'تسليم',acceptance:'رأس مطابق',after:[]};
+ assert.equal(validManagerPlan({...shape,jobs:[...shape.jobs,c]}),false);
+ assert.equal(validManagerPlan({...shape,jobs:[...shape.jobs,{...c,after:['check']}]}),true);
+});
+test('manager can re-plan the same blocked order once without a second submission',async t=>{
+ let calls=0;
+ const manager=openManager({databasePath:':memory:',plan:async({brief,feedback})=>{
+  calls++;assert.equal(brief,'same private brief');if(calls===2)assert.ok(feedback);return shape;
+ }});t.after(()=>manager.close());
+ const id=randomUUID();manager.submit(id,'same private brief');await manager.waitForIdle();
+ assert.equal(manager.revise(id).order.id,id);await manager.waitForIdle();
+ assert.equal(manager.get(id).attempts,2);assert.equal(calls,2);
+ assert.equal(manager.revise(id).error,'manager-revision-unavailable');
+ assert.equal(manager.snapshot().orders.length,1);
+});

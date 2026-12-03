@@ -31,8 +31,20 @@ export function validManagerPlan(data){
   if(!graph.get(id).after.every(visit))return false;
   visiting.delete(id);seen.add(id);return true;
  }
- return [...graph.keys()].every(visit)&&['B','G'].some(role=>[...graph.values()].some(x=>x.role===role))&&
-   [...graph.values()].some(x=>x.role==='F'&&x.after.some(id=>['B','G','S'].includes(graph.get(id)?.role)));
+ if(![...graph.keys()].every(visit))return false;
+ const rows=[...graph.values()];
+ const deps=new Map();
+ const ancestry=id=>{
+  if(!deps.has(id))deps.set(id,new Set(graph.get(id).after.flatMap(parent=>[parent,...ancestry(parent)])));
+  return deps.get(id);
+ };
+ const implementations=rows.filter(x=>['B','G'].includes(x.role));
+ const verifiers=rows.filter(x=>x.role==='F');
+ const security=rows.filter(x=>x.role==='S');
+ if(!implementations.length||!verifiers.some(x=>[...implementations,...security].every(y=>ancestry(x.id).has(y.id))))return false;
+ if(rows.some(x=>x.role==='C'&&!verifiers.some(y=>ancestry(x.id).has(y.id))))return false;
+ if(security.some(x=>!implementations.some(y=>ancestry(x.id).has(y.id))))return false;
+ return !rows.some(x=>x.role==='A'&&[...ancestry(x.id)].some(y=>['B','G','F','C'].includes(graph.get(y).role)));
 }
 async function jsonLimit(r,n){
  if(!r.ok||!r.body)throw Error('provider-unavailable');
@@ -40,15 +52,15 @@ async function jsonLimit(r,n){
  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 export function managerModel(fetchImpl=fetch){
- return async ({brief})=>{
+ return async ({brief,feedback=''})=>{
   const opt={redirect:'error',signal:AbortSignal.timeout(5000)};
   const tags=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/tags',opt),262144);
   if(!tags.models?.some(x=>x.name===pin.name&&x.digest===pin.digest))throw Error('pinned-manager-model-missing');
-  const system='أنت المدير التنفيذي لمصنع البرمجيات VHQ. استلم التكليف كرسالة واحدة من المالك. أنت من يقسّمه ويختار الوكلاء ويضع شروط قبول قابلة للاختبار وتبعيات ومراجعة مستقلة. لا تدّع تنفيذ أي عمل ولا تخترع بيانات تجارية. أعد JSON فقط بهذه المفاتيح: {"objective":"هدف عربي","jobs":[{"id":"latin-id","role":"B","objective":"تكليف محدد","acceptance":"فحص مستقل واضح","after":[]}],"supervision":"كيف تراجع وتمنع اعتماد الفشل","blockers":["شرط ناقص أو قيد فعلي"]}. استخدم 3 إلى 7 تكليفات واضحة. اجعل F يعتمد على نتيجة من منفّذ أو فاحص قبل إعلان القبول. لا ترسل أوامر تشغيل أو بيانات حساسة. كل تكليف قصير.';
+  const system='أنت المدير التنفيذي لمصنع البرمجيات VHQ. استلم التكليف كرسالة واحدة من المالك. أنت من يقسّمه ويختار الوكلاء ويضع شروط قبول قابلة للاختبار وتبعيات ومراجعة مستقلة. لا تدّع تنفيذ أي عمل ولا تخترع بيانات تجارية. أعد JSON فقط بهذه المفاتيح: {"objective":"هدف عربي","jobs":[{"id":"latin-id","role":"B","objective":"تكليف محدد","acceptance":"فحص مستقل واضح","after":[]}],"supervision":"كيف تراجع وتمنع اعتماد الفشل","blockers":["شرط ناقص أو قيد فعلي"]}. لا تكرر مسميات الأدوار كخطة. اربط كل مهمة بوظيفة محددة طلبها المالك، وضع لها نتيجة قبول قابلة للفحص. خانة after تعني المهمة السابقة التي لا يمكن بدء الحالية قبل انتهائها. ابدأ أعمال التنفيذ قبل المراجعة والتسليم. اجعل F بعد ملفات التنفيذ والفحص الأمني إن وجد، والتسليم C بعد F. لا ترسل أوامر تشغيل أو بيانات حساسة. كل تكليف قصير.';
   const raw=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/generate',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(390000),headers:{'content-type':'application/json'},
    body:JSON.stringify({model:pin.name,stream:false,format:'json',options:{temperature:0,num_predict:1500},
-    system,prompt:JSON.stringify({brief,roles,authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
+    system,prompt:JSON.stringify({brief,feedback,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
   }),221184);
   if(raw.done!==true||typeof raw.response!=='string')throw Error('manager-response-incomplete');
   return JSON.parse(raw.response);
@@ -62,11 +74,13 @@ export function openManager({databasePath,plan=managerModel(),enabled=true}){
  finished_at TEXT, plan TEXT, reason TEXT
  );
  CREATE UNIQUE INDEX IF NOT EXISTS manager_single_active ON manager_orders(state) WHERE state='planning';`);
+ if(!db.prepare('PRAGMA table_info(manager_orders)').all().some(x=>x.name==='attempts'))
+  db.exec('ALTER TABLE manager_orders ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1');
  db.prepare("UPDATE manager_orders SET state='blocked',reason='interrupted-reconcile',finished_at=? WHERE state='planning'").run(iso());
  const get=db.prepare('SELECT * FROM manager_orders WHERE id=?');
  const jobs=new Set();let closed=false;
  const show=row=>({id:row.id,digest:row.digest,state:row.state,createdAt:row.created_at,finishedAt:row.finished_at,
-   plan:row.plan?JSON.parse(row.plan):null,reason:row.reason});
+   attempts:row.attempts,plan:row.plan?JSON.parse(row.plan):null,reason:row.reason});
  function submit(id,brief){
    if(closed||!uuid.test(id??'')||!txt(brief,12000))return {error:'invalid-manager-order'};
    const digest=sha(brief);
@@ -79,17 +93,32 @@ export function openManager({databasePath,plan=managerModel(),enabled=true}){
     return {order:show(get.get(id)),duplicate:false};
    }
    db.prepare("INSERT INTO manager_orders(id,brief,digest,state,created_at) VALUES (?,?,?,'planning',?)").run(id,brief,digest,timestamp);
+   startPlanning(id,brief);
+   return {order:show(get.get(id)),duplicate:false};
+ }
+ function startPlanning(id,brief,feedback=''){
    const finish=(value,reason)=>{if(!closed)db.prepare("UPDATE manager_orders SET state='blocked',plan=?,reason=?,finished_at=? WHERE id=? AND state='planning'")
     .run(value?JSON.stringify(value):null,reason,iso(),id);};
-   const p=Promise.resolve().then(()=>plan({id,brief})).then(value=>{
+   const p=Promise.resolve().then(()=>plan({id,brief,feedback})).then(value=>{
     if(!validManagerPlan(value))return finish(null,'manager-plan-unverified');
-    // Open briefs are not executable scopes. Preserve the manager's own plan, never send it to a demo preset.
     return finish(value,'no-approved-execution-profile');
    },()=>finish(null,'manager-runtime-unavailable'));
    jobs.add(p);void p.finally(()=>jobs.delete(p)).catch(()=>{});
-   return {order:show(get.get(id)),duplicate:false};
  }
- return {submit,get:id=>{const row=get.get(id);return row?show(row):null;},snapshot:()=>({enabled,
+ // A bounded re-plan stays on the same order. It does not send a new user ticket
+ // or start an executor, and cannot replay an uncertain implementation attempt.
+ function revise(id){
+  if(!enabled||closed||!uuid.test(id??''))return {error:'manager-revision-unavailable'};
+  const row=get.get(id);
+  if(!row||row.state!=='blocked'||row.attempts!==1||!['manager-plan-unverified','no-approved-execution-profile'].includes(row.reason))
+   return {error:'manager-revision-unavailable'};
+  if(db.prepare("SELECT id FROM manager_orders WHERE state='planning'").get())return {error:'manager-busy'};
+  const u=db.prepare("UPDATE manager_orders SET state='planning',attempts=2,plan=NULL,reason=NULL,finished_at=NULL WHERE id=? AND state='blocked' AND attempts=1").run(id);
+  if(u.changes!==1)return {error:'manager-revision-unavailable'};
+  startPlanning(id,row.brief,'المراجعة السابقة لم تعتمد الخطة: كررت وصف الأدوار بدل وظائف الطلب، وعكست ترتيب التنفيذ والمراجعة والتسليم. أعد النظر بنفسك في التكليف الأصلي، وادمج نطاقاته في مهام مترابطة لها اختبارات ملموسة. لا تدّعِ أنك نفذت أو أرسلت شيئاً. اجعل after معبّراً عمّا يجب أن يسبق المهمة بالفعل.');
+  return {order:show(get.get(id))};
+ }
+ return {submit,revise,get:id=>{const row=get.get(id);return row?show(row):null;},snapshot:()=>({enabled,
    orders:db.prepare('SELECT * FROM manager_orders ORDER BY rowid DESC LIMIT 12').all().map(show)}),
    close(){closed=true;db.close();},waitForIdle:()=>Promise.allSettled([...jobs])};
 }
