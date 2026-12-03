@@ -29,7 +29,7 @@ const appBranch = 'dot/app-factory-pilot';
 const expectedAppModel = 'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364';
 const appGoal = 'Repair this already working task-list app without redesigning it. Preserve the existing API, task array, unique IDs, and 200/201/400/404 behavior. Make only two fixes. 1: Add async function loadTasks() in the inline browser script, call fetch("/api/tasks") and render titles with textContent. Add loadTasks(); at startup and after successful POST. 2: In POST count chunk.length bytes, do not keep extra bytes after 1024, and wait for end. At the start of the end callback, if size exceeds 1024 set statusCode 413, call res.end(), and immediately return. Do not call req.destroy or end the response in the data callback; other requests must keep working. Leave the HTML and routes otherwise alone. Return the full revised ES module in the candidate JSON field.';
 
-const pilotDeadline = appPilot ? 540000 : 300000;
+const pilotDeadline = appPilot ? 660000 : 300000;
 const runnerLimits = {timeoutMs: 60000, memoryMb: 256, cpus: 1, pids: 64, maxOutputBytes: 262144};
 await mkdir(root, {recursive: true});
 const write = (name, value) => writeFile(join(stateRoot,name), JSON.stringify(value,null,2)+'\n', {mode: 0o600});
@@ -109,7 +109,7 @@ if (phase === 'repair') {
         execute:async(task,signal)=>{try{return await executeLiveRepository({spec,attemptId:task.attemptId,
           leaseToken:task.token,owner:task.worker,store,repositoryPath,root,
           testPlan:appPilot?{...testPlan,feedbackByCase:['start server from the module at the assigned 127.0.0.1 port; /health returns 200','serve HTML with input and button; browser must call loadTasks(); at startup and GET /api/tasks to render saved tasks','return the initial empty list as JSON','reject blank titles with status 400','reject invalid JSON with 400 and bodies larger than 1024 bytes with 413 without adding tasks','return 201 with the saved item; GET returns both in order with distinct ids','return 404 for unknown routes']}:testPlan,
-          runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?250000:120000},
+          runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?300000:120000},
           approvedRepositories:[repository],signal});}catch(error){
             await write('execution-failure.json',{name:error.name,message:error.message});
             console.error(JSON.stringify({phase:'B-execution-failed',name:error.name,message:error.message}));
