@@ -20,10 +20,13 @@ const success=`import {writeFileSync} from 'node:fs';await new Promise(r=>setTim
 test('real short supervisor run records actual cycles and never claims 24-hour acceptance',async()=>{
  const f=fixture(success);
  try{
-  const r=await supervise({stateRoot:f.state,commandFile:f.commandFile,durationMs:450,intervalMs:120,maxCycles:2,graceMs:100,heartbeatMs:100,pollMs:10});
+  // Child startup also competes with real model inference in the integration
+  // suite. Keep the deadline real but allow both requested cycles to start.
+  const durationMs=3000;
+  const r=await supervise({stateRoot:f.state,commandFile:f.commandFile,durationMs,intervalMs:120,maxCycles:2,graceMs:100,heartbeatMs:100,pollMs:10});
   assert.equal(r.completed,true);assert.equal(r.stopReason,'deadline');assert.equal(r.successfulCycles,2);assert.equal(r.cycles.length,2);
   assert.equal(r.passed,false);assert.equal(r.passedContinuous24Hours,false);assert.equal(r.newGitHubDeliveryVerified,false);
-  assert.ok(r.activeElapsedMs>=440);assert.ok(r.actualWallElapsedMs>=440);assert.equal(existsSync(join(f.state,'supervisor.lock')),false);
+  assert.ok(r.activeElapsedMs>=durationMs);assert.ok(r.actualWallElapsedMs>=durationMs);assert.equal(existsSync(join(f.state,'supervisor.lock')),false);
  }finally{f.cleanup();}
 });
 

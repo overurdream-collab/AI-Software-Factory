@@ -51,14 +51,14 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
   // Candidate pages may contact only the dedicated app proxy. In particular,
   // other loopback services and cloud metadata endpoints are not app resources.
   onEvent=frame=>{
-   if(frame.method==='Target.attachedToTarget'){
-    const attached=frame.params;
-    if(attached.targetInfo.targetId===targetId){call('Runtime.runIfWaitingForDebugger',{},attached.sessionId).catch(()=>{});return;}
-    // This bounded one-page app needs no popup, worker, service worker or
-    // independent frame target. Close it; the browser-wide exact-origin
-    // proxy fence also applies before this asynchronous target event arrives.
-    rejectedTargets++;rejectedTargetTypes[attached.targetInfo.type]=(rejectedTargetTypes[attached.targetInfo.type]??0)+1;
-    call('Target.closeTarget',{targetId:attached.targetInfo.targetId}).catch(()=>{});
+   if(frame.method==='Target.targetCreated'){
+    const target=frame.params.targetInfo;
+    if(target.targetId===targetId||['browser','tab'].includes(target.type))return;
+    // Discovery never attaches a debugger or pauses the app's renderer. Closing
+    // extra targets is defense in depth; the browser-wide proxy fence already
+    // denies foreign origins before an asynchronous discovery event arrives.
+    rejectedTargets++;rejectedTargetTypes[target.type]=(rejectedTargetTypes[target.type]??0)+1;
+    call('Target.closeTarget',{targetId:target.targetId}).catch(()=>{});
     return;
    }
    if(frame.sessionId!==sessionId||frame.method!=='Fetch.requestPaused')return;
@@ -68,9 +68,7 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
    command(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(allowed?{}:{errorReason:'BlockedByClient'})}).catch(()=>{});
   };
   await command('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
-  const attachPolicy={autoAttach:true,waitForDebuggerOnStart:false,flatten:true,filter:[{type:'browser',exclude:true},{type:'tab',exclude:true},{}]};
-  await call('Target.setAutoAttach',attachPolicy);
-  await command('Target.setAutoAttach',attachPolicy);
+  await call('Target.setDiscoverTargets',{discover:true});
   await call('Browser.setDownloadBehavior',{behavior:'deny'});
   await command('Page.addScriptToEvaluateOnNewDocument',{source:`
    for(const target of [Navigator.prototype,navigator]){

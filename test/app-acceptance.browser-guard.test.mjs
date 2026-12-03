@@ -9,6 +9,9 @@ test('real Chromium denies foreign-origin fetch, frame, popup and worker traffic
 let forbiddenRequests=0;
 const forbidden=createServer((req,res)=>{forbiddenRequests++;res.end('outside');});forbidden.listen(0,'127.0.0.1');await once(forbidden,'listening');
 const forbiddenOrigin='http://127.0.0.1:'+forbidden.address().port;
+// Negative control: the foreign receiver really is reachable; a blocked
+// receiver/firewall must not make the browser policy look successful.
+assert.equal((await fetch(forbiddenOrigin+'/control')).status,200);assert.equal(forbiddenRequests,1);forbiddenRequests=0;
 const tasks=[];
 const server=createServer(async(req,res)=>{
  if(req.url==='/api/tasks'){

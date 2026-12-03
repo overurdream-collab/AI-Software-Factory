@@ -52,15 +52,20 @@ test('repository repair commits artifact evidence before its registered checkout
  }finally{store.close();}
 });
 
-test('real SIGKILL cleanup preserves interrupted patch and live/foreign workspaces; retry stores artifact before deletion',{timeout:20000},async t=>{
+test('real SIGKILL cleanup preserves interrupted patch and live/foreign workspaces; retry stores artifact before deletion',{timeout:40000},async t=>{
  const f=await fixture(t);let store=f.store,child,exited,liveWorkspace;
  const source=`
   import {writeFile} from 'node:fs/promises';
   import {SQLiteStore} from ${JSON.stringify(url('sqlite-store.mjs'))};
   import {claim} from ${JSON.stringify(url('leases.mjs'))};
+  import {renew} from ${JSON.stringify(url('heartbeat.mjs'))};
   import {createWorkspace} from ${JSON.stringify(url('workspace.mjs'))};
   const [db,repo,root,base]=process.argv.slice(1),store=new SQLiteStore(db);
-  const task=await store.transact(s=>claim(s,'dev','killed-owner',Date.now(),1500,2));
+  const ttl=10000;
+  const task=await store.transact(s=>claim(s,'dev','killed-owner',Date.now(),ttl,2));
+  // Keep the pre-kill ownership valid while the parent creates the live and
+  // foreign controls, even when a real model consumes the available CPU.
+  setInterval(()=>store.transact(s=>renew(s,{id:task.id,token:task.token,owner:task.worker,now:Date.now(),ttl})).catch(()=>process.exit(1)),500);
   const w=await createWorkspace({root,repositoryPath:repo,baseCommit:base,workspaceContext:{store,taskId:task.id,attemptId:task.attemptId,leaseToken:task.token,owner:task.worker}});
   await writeFile(w.workspace+'/math.mjs','export const add=(a,b)=>a+b;\\n');
   setInterval(()=>{},1000);process.send({task,workspace:w.workspace,id:w.workspaceId});
@@ -73,9 +78,12 @@ test('real SIGKILL cleanup preserves interrupted patch and live/foreign workspac
   liveWorkspace=await createWorkspace({root:f.work,repositoryPath:f.repo,baseCommit:f.base,workspaceContext:context(store,live)});
   const foreign=join(f.work,'factory-workspace-'+randomUUID());await mkdir(foreign);await writeFile(join(foreign,'keep'),'foreign');
   assert.ok(child.kill('SIGKILL'));assert.equal((await exited)[1],'SIGKILL');
+  const killedTask=await store.transact(s=>structuredClone(s.tasks.find(task=>task.id===old.task.id)));
+  assert.ok(killedTask.expiresAt>Date.now(),'pre-expiry preservation control must execute before the real lease expires');
   assert.deepEqual(await reconcileWorkspaces({store,allowedRoots:[f.work]}),[]);
   store.close();store=new SQLiteStore(f.db);
-  await delay(Math.max(0,old.task.expiresAt-Date.now()+30));
+  await delay(Math.max(0,killedTask.expiresAt-Date.now()+30));
+  assert.ok(Date.now()>killedTask.expiresAt,'reclamation control must execute after the real lease expires');
   const replacement=await store.transact(s=>claim(s,'dev','replacement',Date.now(),60000,2));
   assert.equal(replacement.id,old.task.id);assert.notEqual(replacement.attemptId,old.task.attemptId);
   await assert.rejects(cleanupRegisteredWorkspace({store,id:old.id,allowedRoots:[f.work],ownerContext:context(store,old.task)}),/stale workspace cleanup owner/);
