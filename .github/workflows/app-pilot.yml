@@ -13,8 +13,9 @@ jobs:
     timeout-minutes: 20
     env:
       OLLAMA_NO_CLOUD: '1'
-      P2_STATE_DIR: ${{ runner.temp }}/factory-app-checkpoint
     steps:
+      - name: Initialize checkpoint path
+        run: echo "P2_STATE_DIR=$RUNNER_TEMP/factory-app-checkpoint" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -61,9 +62,9 @@ jobs:
       contents: write
       pull-requests: write
       checks: write
-    env:
-      P2_STATE_DIR: ${{ runner.temp }}/factory-app-checkpoint
     steps:
+      - name: Initialize checkpoint path
+        run: echo "P2_STATE_DIR=$RUNNER_TEMP/factory-app-checkpoint" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
