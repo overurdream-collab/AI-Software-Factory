@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {SQLiteStore} from '../../src/sqlite-store.mjs';
+import {providerFailureReason} from './coding-reasons.mjs';
 import {validateWorkIntent} from '../operations/intent.mjs';
 
 // Historical pilot identity for legacy report consumers; never an execution default.
@@ -156,7 +157,11 @@ export function createCodingDispatch({repositoryPath,imageDigest,sourceRevision=
    const run=await execute(process.execPath,['scripts/p2-live.mjs','repair','task-app-v1'],{
     cwd:checkout,env:{...env,GITHUB_REF_NAME:baseBranch,P2_BASE_BRANCH:baseBranch,P2_EXPECTED_SOURCE_REVISION:sourceRevision,P2_STATE_DIR:stateDir,P2_IMAGE_DIGEST:imageDigest,...(intent?{P2_TASK_INTENT_FILE:intentPath}:{})},ms:1200000});
    if(run.killed){interrupted=true;return safe('blocked','runtime-interrupted','تم إيقاف العامل عند تجاوز حدود التنفيذ؛ راجع العزل قبل التكرار.');}
-   if(run.code!==0)return safe('fail','repair-not-accepted','نفّذ العامل المحاولة، لكن لم يثبت قبول المرشح. لم يُسلَّم شيء.');
+   if(run.code!==0){
+    let reason='repair-not-accepted';
+    try{reason=providerFailureReason((await readJson(join(stateDir,'execution-failure.json'),1024))?.reason)??reason;}catch{}
+    return safe('fail',reason,'نفّذ العامل المحاولة، لكن لم يثبت قبول المرشح. لم يُسلَّم شيء.');
+   }
    phase='verification';
    const context=await readJson(join(stateDir,'context.json'));
    const dbPath=join(stateDir,'state.sqlite');
@@ -170,12 +175,14 @@ export function createCodingDispatch({repositoryPath,imageDigest,sourceRevision=
    }finally{db.close();}
    const evidence=validateCodingEvidence({context,state,imageDigest,revision:sourceRevision,baseBranch,intentDigest:intent?.digest??null});
    if(!evidence)return safe('blocked','acceptance-evidence-missing','لم تتطابق أدلة القبول، فلا يُحسب التنفيذ ناجحاً.');
+   phase='browser';
    const {verifyAppBrowserArtifact}=await import('../../scripts/app-browser-container.mjs');
    const browserAcceptance=await verifyAppBrowserArtifact({context,repositoryPath:checkout,checkpointPath:stateDir});
    const browserTests=browserAcceptance?.tests;
    if(browserAcceptance?.version!==1||browserAcceptance.passed!==true||browserAcceptance.verifierId!=='app-browser-F'||
       browserAcceptance.testedTree!==context.artifact.candidateTree||browserAcceptance.patchSha256!==context.artifact.patchSha256||
       browserTests?.total!==4||browserTests.passed!==4||browserTests.failed!==0||browserTests.skipped!==0)throw Error('browser acceptance not proven');
+   phase='verification';
    const evidenceStore=new SQLiteStore(dbPath);
    try{await evidenceStore.transact(s=>{
     s.browserAcceptances??=[];
@@ -191,7 +198,7 @@ export function createCodingDispatch({repositoryPath,imageDigest,sourceRevision=
    const review=state.attempts.find(r=>r.taskId===context.spec.id&&r.attemptId===context.artifact.attemptId&&r.phase==='review'&&r.state==='passed'&&r.artifactSha256===context.artifactSha256);
    return safe('pass','independent-acceptance','أنشأ العامل المرشح في العزل واجتاز الاختبارات المستقلة المثبتة. التسليم إلى GitHub خطوة منفصلة.',{...evidence,revision:sourceRevision,baseCommit:sourceRevision,checkpointPath,intentDigest:intent?.digest??null,independentAccepted:true,browserAcceptance,acceptance:JSON.parse(review.evidence),patch:context.artifact.patch});
   }catch{
-   return safe('blocked',phase==='verification'?'acceptance-evidence-missing':phase==='prepare'?'pinned-checkout-unavailable':'runtime-unavailable','تعذر التحقق من بيئة التنفيذ أو دليل القبول.');
+   return safe('blocked',phase==='browser'?'browser-acceptance-failed':phase==='verification'?'acceptance-evidence-missing':phase==='prepare'?'pinned-checkout-unavailable':'runtime-unavailable','تعذر التحقق من بيئة التنفيذ أو دليل القبول.');
   }finally{
    // Keep host-only attempt evidence before removing the disposable checkout.
    // Raw SQLite stays private on this host and is never a public delivery artifact.

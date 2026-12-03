@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mkdir,readFile,writeFile,lstat} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,lstat,rm} from 'node:fs/promises';
 import {validateWorkIntent} from '../vhq/operations/intent.mjs';
 import {resolve,join} from 'node:path';
 import {SQLiteStore} from '../src/sqlite-store.mjs';
@@ -9,6 +9,7 @@ import {enqueue} from '../src/intake.mjs';
 import {claim,submit} from '../src/leases.mjs';
 import {reserveReview,finishReview} from '../src/review-lease.mjs';
 import {tick} from '../src/worker-loop.mjs';
+import {runBoundedPilot} from './bounded-pilot.mjs';
 import {withHeartbeat} from '../src/heartbeat.mjs';
 import {executeLiveRepository} from '../src/repository-worker.mjs';
 import {git} from '../src/workspace.mjs';
@@ -122,21 +123,27 @@ if (phase === 'repair') {
     const store = new SQLiteStore(dbPath);
     try {
       await store.transact(s=>enqueueSpec(s,spec));
-      const result = await tick({store,role:'dev',worker:'p2-live-B',reviewer:verifier,
-        ttl:60000,deadlineMs:pilotDeadline,maxAttempts:maxRepairAttempts,maxReviewAttempts:4,
-        execute:async(task,signal)=>{try{return await executeLiveRepository({spec,attemptId:task.attemptId,
+      const result = await runBoundedPilot({budgetMs:pilotDeadline,maxTicks:maxRepairAttempts+4,
+        readTask:()=>store.transact(s=>structuredClone(s.tasks.find(t=>t.id===spec.id))),
+        tick:remaining=>tick({store,role:'dev',worker:'p2-live-B',reviewer:verifier,
+        ttl:60000,deadlineMs:remaining,maxAttempts:maxRepairAttempts,maxReviewAttempts:4,
+        execute:async(task,signal)=>{try{
+          await rm(join(stateRoot,'execution-failure.json'),{force:true});
+          return await executeLiveRepository({spec,attemptId:task.attemptId,
           leaseToken:task.token,owner:task.worker,store,repositoryPath,root,
           testPlan:appPilot?{...testPlan,feedbackByCase:['start server from the module at the assigned 127.0.0.1 port; /health returns 200','serve HTML with input and button; browser must call loadTasks(); at startup and GET /api/tasks to render saved tasks','return the initial empty list as JSON','reject blank and all non-string titles with status 400','reject invalid JSON with 400 and bodies larger than 1024 bytes with 413 without adding tasks','return 201 with the saved item; GET returns both in order with distinct ids','unknown routes return 404 and known routes reject unsupported methods with 405 and an Allow header']}:testPlan,
           runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?240000:120000},
           approvedRepositories:[repository],signal});}catch(error){
-            await write('execution-failure.json',{name:error.name,message:error.message});
-            console.error(JSON.stringify({phase:'B-execution-failed',name:error.name,message:error.message}));
+            const providerCodes=new Set(['TIMEOUT','UNAVAILABLE','HTTP_ERROR','MISSING_RESPONSE','RESPONSE_ERROR','RESPONSE_TOO_LARGE','INVALID_JSON','INCOMPLETE_GENERATION','INVALID_CANDIDATE','INVALID_REQUEST','INVALID_CONFIG']);
+            const reason=error.name==='ProviderError'&&providerCodes.has(error.code)?'provider-'+error.code.toLowerCase().replaceAll('_','-'):'execution-error';
+            await write('execution-failure.json',{reason});
+            console.error(JSON.stringify({phase:'B-execution-failed',reason}));
             throw error;
           }},
         verify:(task,signal)=>verifyRepositoryArtifact({spec,artifact:task.artifact,
           repositoryPath,root,store,attemptId:task.attemptId,leaseToken:task.reviewToken,
           owner:verifier,imageDigest,runnerLimits,signal,logRoot:join(stateRoot,'f-logs')})
-      });
+      })});
       assert.equal(result.state,'accepted','live repair and independent verification must both pass');
       const task = await store.transact(s=>structuredClone(s.tasks.find(t=>t.id===spec.id)));
       context.artifactSha256 = hash(task.artifact);

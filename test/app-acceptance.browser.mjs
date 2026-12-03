@@ -9,6 +9,28 @@ import {once} from 'node:events';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 
+// Chrome is launched with exactly one blank page. Attach to that page
+// instead of asking the browser to create another target during startup.
+export async function bootstrappedPage(call, until){
+ return until(async()=>{
+  const {targetInfos}=await call('Target.getTargets');
+  const blank=targetInfos.filter(t=>t.type==='page'&&t.url==='about:blank'&&!t.attached);
+  if(blank.length>1)throw Error('ambiguous Chromium startup target');
+  return blank[0]?.targetId;
+ });
+}
+
+export async function openDevTools(ws, timeoutMs){
+ const cleanup=new AbortController();
+ const signal=AbortSignal.any([cleanup.signal,AbortSignal.timeout(Math.max(1,timeoutMs))]);
+ try {
+  return await Promise.race([
+   once(ws,'open',{signal}),
+   once(ws,'close',{signal}).then(()=>{throw Error('Chromium debugging socket closed before opening');})
+  ]);
+ } finally {cleanup.abort();}
+}
+
 export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',timeoutMs=20000}){
  const url=new URL(origin);
  assert.ok(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&url.pathname==='/'&&!url.search&&!url.hash&&!url.username&&!url.password,'loopback app origin required');
@@ -38,7 +60,7 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
    return 'ws://127.0.0.1:'+port+path;
   });
   setStage('connect-cdp');
-  ws=new WebSocket(socket);await once(ws,'open');
+  ws=new WebSocket(socket);await openDevTools(ws,deadline-Date.now());
   ws.addEventListener('message',({data})=>{
    let frame;try{frame=JSON.parse(String(data));}catch{return;}
    if(!frame.id){onEvent?.(frame);return;}
@@ -50,7 +72,7 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
    const id=++sequence;const timer=setTimeout(()=>{pending.delete(id);note('cdp-timeout',{method,stage});reject(Error('CDP call timed out: '+method));},Math.max(1,deadline-Date.now()));
    pending.set(id,{resolve,reject,timer,method});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));
   });
-  const {targetId}=await call('Target.createTarget',{url:'about:blank'});
+  const targetId=await bootstrappedPage(call,until);
   const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
   note('app-target',{targetId,sessionId});
   const command=(method,params)=>call(method,params,sessionId);
