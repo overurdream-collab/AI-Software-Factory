@@ -1,0 +1,46 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {openManager,validManagerPlan,managerModel} from './manager.mjs';
+import {createDashboard} from '../dashboard-server.mjs';
+const shape={objective:'بناء نموذج مصرح',supervision:'لا اعتماد دون فحص مستقل',blockers:[],jobs:[
+ {id:'build',role:'B',objective:'تنفيذ النموذج',acceptance:'إثبات الوظيفة',after:[]},
+ {id:'check',role:'F',objective:'مراجعة النموذج',acceptance:'سجل نتائج معروف',after:['build']}
+]};
+test('manager plan requires actual dependencies and refuses executable properties',()=>{
+ assert.equal(validManagerPlan(shape),true);
+ assert.equal(validManagerPlan({...shape,jobs:[{...shape.jobs[0],after:['check']},shape.jobs[1]]}),false);
+ assert.equal(validManagerPlan({...shape,jobs:[shape.jobs[0],{...shape.jobs[1],after:['not-authorized']}]}),false);
+ assert.equal(validManagerPlan({...shape,jobs:[shape.jobs[0],{...shape.jobs[1],command:'extra'}]}),false);
+ assert.equal(validManagerPlan({...shape,jobs:[shape.jobs[0],{...shape.jobs[1],after:[]}]}),false);
+});
+test('one private brief goes intact to the manager and no plan is counted as dispatch',async t=>{
+ let calls=0;const manager=openManager({databasePath:':memory:',plan:async({brief})=>{
+  calls++;assert.equal(brief,'Brief handed verbatim');return shape;
+ }});t.after(()=>manager.close());
+ const id=randomUUID();
+ assert.equal(manager.submit(id,'Brief handed verbatim').order.state,'planning');
+ assert.equal(manager.submit(id,'Brief handed verbatim').duplicate,true);
+ assert.equal(manager.submit(id,'changed').error,'manager-id-conflict');
+ await manager.waitForIdle();
+ const saved=manager.get(id);assert.equal(calls,1);assert.equal(saved.state,'blocked');
+ assert.equal(saved.reason,'no-approved-execution-profile');assert.deepEqual(saved.plan,shape);
+ assert.equal(Object.hasOwn(saved,'brief'),false);
+});
+test('an unverified local model never receives a private brief',async()=>{
+ let n=0;const planner=managerModel(async(url)=>{n++;assert.match(url,/\/api\/tags$/);return new Response(JSON.stringify({models:[]}));});
+ await assert.rejects(()=>planner({brief:'not sent'}),/pinned-manager-model-missing/);assert.equal(n,1);
+});
+test('authenticated manager inbox rejects decomposed commands from HTTP callers',async t=>{
+ const token='z'.repeat(40),manager=openManager({databasePath:':memory:',plan:async()=>shape});
+ t.after(()=>manager.close());
+ const server=createDashboard({registry:{},repository:'local/test',token,expiresAt:Date.now()+60000,manager});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/api/manager',payload={id:randomUUID(),brief:'رسالة واحدة',confirm:'send-once-to-manager'};
+ const post=body=>fetch(url,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(body)});
+ assert.equal((await fetch(url)).status,401);
+ assert.equal((await post({...payload,command:'no'})).status,400);
+ assert.equal((await post(payload)).status,202);
+ await manager.waitForIdle();
+});

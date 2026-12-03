@@ -1,0 +1,18 @@
+name: VHQ manager inbox contracts
+on:
+  push:
+    branches: ['dot/vhq-manager-intake']
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test vhq/*.test.mjs vhq/assurance/*.test.mjs vhq/frontend/*.test.mjs vhq/operations/*.test.mjs vhq/manager/*.test.mjs

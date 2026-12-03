@@ -77,7 +77,7 @@ $('probe-model').onclick=async()=>{const modelID=$('model').value;if(!openCodeRe
 $('models-refresh').onclick=async()=>{const b=$('models-refresh');b.disabled=true;try{await Promise.allSettled([refreshModels(),refreshProviders(),refreshDeepseek()]);setEngine('codex','غير متحقق','neutral');$('detail-codex').textContent='آخر بلاغ: نفاد الحصة؛ لا يوجد موصل فحص مباشر.';$('model-codex').replaceChildren(new Option('غير مربوط',''));}finally{b.disabled=false;}};
 $('kind').onchange=refreshModels;
 async function refresh(){try{const {ok,j,status}=await api('/api/status');if(!ok){$('status').textContent=status===401?'رمز الدخول غير صحيح أو انتهت صلاحيته':'فشل الاتصال HTTP '+status;$('tasks').replaceChildren();return;}$('test-intake-panel').hidden=!j.testIntakeEnabled;$('test-intake-submit').disabled=!j.testIntakeEnabled;$('status').textContent=j.repository+' | '+(j.providers==='opencode-pilot-enabled'?'OpenCode: اختبار مجاني مفعّل':'المحركات غير متصلة')+' | الميزانية الإضافية: $0';$('tasks').replaceChildren();for(const t of j.assignments){const a=document.createElement('article');a.textContent=t.goal+' — '+t.state+' — '+t.projectId;if(t.pilot){const p=document.createElement('p');p.textContent='اختبار الجمع المعزول: '+t.pilot.state+(t.pilot.evidence?.passed?' | اختبارات ناجحة: '+t.pilot.evidence.passed:'');a.append(p);}else if(j.providers==='opencode-pilot-enabled'&&t.projectId==='pilot'&&t.kind==='coding'&&t.state==='queued'&&!t.deps.length){const b=document.createElement('button');b.textContent='تشغيل اختبار الجمع بالنموذج المختار';b.onclick=async()=>{const modelID=$('model').value;if(!modelID){say('اختر النموذج أولاً');return;}if(!confirm('تشغيل اختبار جمع رقمين ثابت فقط؛ لا ترسل بيانات المشروع ولا تنفذ التكليف العام. لا تستخدم أرصدة مدفوعة.'))return;b.disabled=true;say('جارٍ اختبار المحرك...');try{const {ok,j}=await api('/api/pilot',{id:t.id,confirm:'synthetic-addition-only',modelID});say(ok?'نجح الاختبار المعزول؛ لم يتم تسليم مشروع':('توقف الاختبار: '+(j.error||j.state)));}catch{say('انقطع الاتصال؛ راجع الحالة ولا تكرر التنفيذ');}await refresh();await refreshModels();};a.append(b);}$('tasks').append(a);}}catch{$('status').textContent='الاتصال غير متاح';$('tasks').replaceChildren();}}
-$('connect').onclick=()=>{token=$('token').value.trim();$('token').value='';refresh();$('models-refresh').onclick();refreshAgents();refreshRuntime();refreshAssurance();refreshOrders();refreshReadiness();clearInterval(runtimeTimer);runtimeTimer=setInterval(refreshRuntime,10000);};$('refresh').onclick=refresh;
+$('connect').onclick=()=>{token=$('token').value.trim();$('token').value='';refresh();$('models-refresh').onclick();refreshAgents();refreshRuntime();refreshAssurance();refreshOrders();refreshReadiness();refreshManager();clearInterval(runtimeTimer);runtimeTimer=setInterval(refreshRuntime,10000);};$('refresh').onclick=refresh;
 $('goal').oninput=()=>{pending=null;};
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 $('voice').disabled=!Speech;
@@ -238,3 +238,47 @@ $('order-submit').onclick=async()=>{
  finally{orderBusy=false;await refreshOrders();await refreshAssurance();void refreshReadiness();}
 };
 $('order-refresh').onclick=()=>{void refreshOrders();void refreshAssurance();void refreshReadiness();};
+
+let managerPending=null,managerTimer=null,managerSending=false;
+const managerReasons={
+ 'manager-unconfigured':'النموذج المحلي للمدير غير مفعّل.',
+ 'manager-runtime-unavailable':'تعذر تشغيل النموذج المحلي أو مطابقة البصمة.',
+ 'manager-plan-unverified':'لم يلتزم مخرج المدير بعقد الخطة.',
+ 'no-approved-execution-profile':'كوّن المدير الخطة. لا يوجد مسار مصرح لتنفيذ هذا التكليف المفتوح، لذلك لم يوزّع العمل فعليًا.',
+ 'interrupted-reconcile':'انقطع العمل قبل تسجيل نتيجة؛ لا إعادة تلقائية.'
+};
+async function refreshManager(){
+ if(!token)return;
+ try{
+  const {ok,j}=await api('/api/manager');if(!ok)throw Error('unavailable');
+  $('manager-submit').disabled=managerSending||!j.enabled||j.orders.some(x=>x.state==='planning');
+  if(!j.enabled)$('manager-note').textContent='المدير غير مفعّل محليًا. لا يوجد تسليم زائف.';
+  const box=$('manager-list');box.replaceChildren();
+  for(const row of j.orders){
+   const card=document.createElement('article');card.className='assurance-job';box.append(card);
+   assuranceText(card,'h3',(row.state==='planning'?'المدير يراجع التكليف':row.plan?'خطة المدير · التنفيذ موقوف':'تكليف موقوف')+' · '+row.id.slice(0,8));
+   if(row.reason)assuranceText(card,'p',managerReasons[row.reason]||'التنفيذ غير مؤكد.');
+   if(row.plan){
+    assuranceText(card,'p',row.plan.objective);
+    const list=document.createElement('ul');card.append(list);
+    for(const j of row.plan.jobs)assuranceText(list,'li',j.role+' · '+j.objective+' | معيار القبول: '+j.acceptance);
+    assuranceText(card,'p',row.plan.supervision);
+   }
+  }
+  clearTimeout(managerTimer);
+  if(j.orders.some(x=>x.state==='planning'))managerTimer=setTimeout(refreshManager,2500);
+ }catch{$('manager-submit').disabled=true;$('manager-note').textContent='تعذر التحقق من مكتب المدير.';}
+}
+$('manager-refresh').onclick=refreshManager;
+$('manager-submit').onclick=async()=>{
+ if(!token||managerSending)return;
+ const brief=$('manager-brief').value.trim();if(!brief)return;
+ managerPending=managerPending?.brief===brief?managerPending:{id:crypto.randomUUID(),brief};
+ managerSending=true;$('manager-submit').disabled=true;
+ try{
+  const {ok,j}=await api('/api/manager',{...managerPending,confirm:'send-once-to-manager'});
+  $('manager-note').textContent=ok?'سُلّم تكليف واحد للمدير: '+j.order.id.slice(0,8)+' · راقب حالته.':'تعذر التسليم إلى المدير.';
+  if(ok)managerPending=null;
+ }catch{$('manager-note').textContent='النتيجة غير مؤكدة؛ أعد المحاولة بنفس التكليف للتحقق من نفس المعرّف.';}
+ finally{managerSending=false;await refreshManager();}
+};
