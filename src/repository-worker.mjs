@@ -23,7 +23,12 @@ export async function repairRepository({spec,attemptId,repositoryPath,root,gener
   for(let n=1;n<=maxAttempts;n++){
    const goal=spec.goal+feedback;if(Buffer.byteLength(source)+Buffer.byteLength(goal)>65536)throw Error('input limit');
    const candidate=await generate({source,goal,signal});signal.throwIfAborted();
-   if(typeof candidate!=='string'||!candidate.trim()||Buffer.byteLength(candidate)>65536||candidate===source)throw Error('invalid candidate');
+   if(typeof candidate!=='string'||!candidate.trim()||Buffer.byteLength(candidate)>65536)throw Error('invalid candidate');
+   if(candidate===source){
+    if(n===maxAttempts)throw Error('model repeatedly returned unchanged source');
+    feedback='\nThe previous response returned the unchanged source. Generate the requested implementation; do not echo the input.';
+    continue;
+   }
    await writeFile(await sourceFile(workspace,path,signal),candidate);
    await git(workspace,['add','--',path],signal);
    const patch=await git(workspace,['diff','--cached','--binary','--no-ext-diff','--no-textconv',spec.baseCommit,'--'],signal);

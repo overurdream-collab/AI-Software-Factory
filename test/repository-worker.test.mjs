@@ -56,3 +56,14 @@ test('live adapter rejects unapproved repository before invoking provider or run
  const {executeLiveRepository}=await import('../src/repository-worker.mjs');
  await assert.rejects(executeLiveRepository({spec:{repository:'local/fixture'},approvedRepositories:[],store:{transact(){throw Error('must not access store');}}}),/authorization/);
 });
+
+test('an unchanged first model response consumes a bounded retry',async t=>{
+ const {args,evidence}=await fixture(t);let calls=0;
+ args.generate=async ({source,goal})=>{
+  if(++calls===1)return source;
+  assert.match(goal,/returned the unchanged source/);
+  return 'export const add=(a,b)=>a+b;\n';
+ };
+ await repairRepository(args);assert.equal(calls,2);
+ assert.deepEqual(evidence.map(e=>e.result.commands[0].exitCode),[1,0]);
+});
