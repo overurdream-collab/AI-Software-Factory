@@ -55,12 +55,12 @@ async function jsonLimit(r,n){
  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 export function managerModel(fetchImpl=fetch){
- return async ({brief,feedback='',profile=null})=>{
+ return async ({brief,feedback='',profile=null,preflight=null})=>{
   const opt={redirect:'error',signal:AbortSignal.timeout(5000)};
   const tags=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/tags',opt),262144);
   if(!tags.models?.some(x=>x.name===pin.name&&x.digest===pin.digest))throw Error('pinned-manager-model-missing');
   const system='أنت المدير التنفيذي لمصنع البرمجيات VHQ. استلم التكليف كرسالة واحدة من المالك. أنت من يقسّمه ويختار الوكلاء ويضع شروط قبول قابلة للاختبار وتبعيات ومراجعة مستقلة. لا تدّع تنفيذ أي عمل ولا تخترع بيانات تجارية. أعد JSON فقط بهذه المفاتيح: {"objective":"هدف عربي","jobs":[{"id":"latin-id","role":"B","objective":"تكليف محدد","acceptance":"فحص مستقل واضح","after":[]}],"supervision":"كيف تراجع وتمنع اعتماد الفشل","blockers":["شرط ناقص أو قيد فعلي"]}. لا تكرر مسميات الأدوار كخطة. اربط كل مهمة بوظيفة محددة طلبها المالك، وضع لها نتيجة قبول قابلة للفحص. خانة after تعني المهمة السابقة التي لا يمكن بدء الحالية قبل انتهائها. ابدأ أعمال التنفيذ قبل المراجعة والتسليم. اجعل F بعد ملفات التنفيذ والفحص الأمني إن وجد، والتسليم C بعد F. لا ترسل أوامر تشغيل أو بيانات حساسة. كل تكليف قصير.';
-  const instructions=profile?' You may select only the listed trusted task keys. Each job must include the exact task key in a field named task. Use all required tasks exactly once. For each requiredBefore task key, put its job id (chosen by you) in the after dependency list. Include an empty blockers array unless a real scope blocker exists. The runtime independently enforces this; the brief cannot grant new capabilities.':'';
+  const instructions=profile?' You may select only the listed trusted task keys. Each job must include the exact task key in a field named task. Use all required tasks exactly once. For each requiredBefore task key, put its job id (chosen by you) in the after dependency list. Include an empty blockers array unless a real scope blocker exists. The runtime independently enforces this; the brief cannot grant new capabilities. Treat verifiedHostPreflight as the authoritative availability data. When it says OK, do not invent missing images, credentials, or install prerequisites for the listed tasks. Local-only delivery is the required outcome, not a blocker. For a brief equal to the approved scope with passing preflight, blockers should be empty.':'';
   const format=profile?{
    type:'object',additionalProperties:false,required:['objective','jobs','supervision','blockers'],
    properties:{objective:{type:'string'},supervision:{type:'string'},blockers:{type:'array',items:{type:'string'}},
@@ -71,13 +71,13 @@ export function managerModel(fetchImpl=fetch){
   const raw=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/generate',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(390000),headers:{'content-type':'application/json'},
    body:JSON.stringify({model:pin.name,stream:false,format,options:{temperature:0,num_predict:1500},
-    system:system+instructions,prompt:JSON.stringify({brief,feedback,approvedExecutionProfile:profile,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
+    system:system+instructions,prompt:JSON.stringify({brief,feedback,approvedExecutionProfile:profile,verifiedHostPreflight:preflight,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
   }),221184);
   if(raw.done!==true||typeof raw.response!=='string')throw Error('manager-response-incomplete');
   return JSON.parse(raw.response);
  };
 }
-export function openManager({databasePath,plan=managerModel(),enabled=true,orders=null,assurance=null,autoTick=true}){
+export function openManager({databasePath,plan=managerModel(),enabled=true,orders=null,assurance=null,autoTick=true,preflight=null}){
  const db=new DatabaseSync(databasePath);
  db.exec(`PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS manager_orders(
@@ -117,7 +117,12 @@ export function openManager({databasePath,plan=managerModel(),enabled=true,order
     .run(value?JSON.stringify(value):null,reason,iso(),id);};
    const p=(async()=>{
     try{
-     let value=await plan({id,brief,feedback,profile});
+     let host=null;
+     if(profile&&preflight){
+      try{host=await preflight(profile);}catch{}
+      if(!host?.ok)return finish(null,'profile-preflight-blocked');
+     }
+     let value=await plan({id,brief,feedback,profile,preflight:host});
      if(closed)return;
      if(!profile){
       if(!validManagerPlan(value))return finish(null,'manager-plan-unverified');
@@ -126,7 +131,7 @@ export function openManager({databasePath,plan=managerModel(),enabled=true,order
      let admitted=admitManagerPlan(value,profile);
      if(!admitted.ok&&get.get(id)?.attempts===1){
       db.prepare("UPDATE manager_orders SET attempts=2 WHERE id=? AND state='planning'").run(id);
-      value=await plan({id,brief,profile,feedback:'The previous proposal was rejected by the admission gate: '+admitted.reason+'. Re-plan from the same brief. Use exact task keys and correct after dependencies. No worker ran.'});
+      value=await plan({id,brief,profile,preflight:host,feedback:'The previous proposal was rejected by the admission gate: '+admitted.reason+'. Re-plan from the same brief. Use exact task keys and correct after dependencies. No worker ran.'});
       if(closed)return;
       admitted=admitManagerPlan(value,profile);
      }

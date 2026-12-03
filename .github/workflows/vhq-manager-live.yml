@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[multi-only]') && '["multi-proof"]' || contains(github.event.head_commit.message, '[react-only]') && '["react-proof"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter-proof"]' || contains(github.event.head_commit.message, '[build-only]') && '["build-proof"]' || '["react-proof","flutter-proof","build-proof","multi-proof"]') }}
+        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[final-scope]') && '["flutter-proof","multi-proof"]' || contains(github.event.head_commit.message, '[multi-only]') && '["multi-proof"]' || contains(github.event.head_commit.message, '[react-only]') && '["react-proof"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter-proof"]' || contains(github.event.head_commit.message, '[build-only]') && '["build-proof"]' || '["react-proof","flutter-proof","build-proof","multi-proof"]') }}
     env:
       PROFILE: ${{ matrix.profile }}
       CHROME_BIN: /usr/bin/google-chrome
@@ -47,6 +47,7 @@ jobs:
           echo "VHQ_CODING_IMAGE_DIGEST=${image#*@}" >> "$GITHUB_ENV"
           echo 'VHQ_CODING_PILOT=1' >> "$GITHUB_ENV"
       - name: Start pinned loopback manager and worker model
+        timeout-minutes: 9
         run: |
           mkdir -p "$RUNNER_TEMP/ollama"
           curl -fLsS --retry 2 --max-time 300 https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"

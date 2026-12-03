@@ -96,3 +96,16 @@ test('no blind retry after invalid plan and missing evidence',async t=>{
  assert.equal(calls,2);assert.equal(m.get(id).state,'blocked');assert.equal(fake.effects.length,0);
  assert.equal(verifyWorkerArtifact({order:{state:'completed'},job:{result:{status:'pass'}}}),null);
 });
+test('configured profile cannot ask model or dispatch before trusted host preflight passes',async t=>{
+ const fake=worker();let calls=0;
+ const m=openManager({databasePath:':memory:',...fake,autoTick:false,preflight:async p=>{assert.equal(p.id,'react-proof');return {ok:false};},plan:async()=>{calls++;return cleanPlan;}});
+ t.after(()=>m.close());const id=randomUUID();m.submit(id,'scope','react-proof');await m.waitForIdle();m.tick();
+ assert.equal(calls,0);assert.equal(m.get(id).reason,'profile-preflight-blocked');assert.deepEqual(fake.effects,[]);
+});
+test('manager receives trusted environment readiness separately from brief',async t=>{
+ const fake=worker(),proof={ok:true,model:true,checks:[{task:'react-component',configured:true,imagePresent:true}]};
+ const m=openManager({databasePath:':memory:',...fake,autoTick:false,preflight:async()=>proof,plan:async x=>{
+  assert.deepEqual(x.preflight,proof);return cleanPlan;
+ }});t.after(()=>m.close());const id=randomUUID();m.submit(id,'scope','react-proof');await m.waitForIdle();
+ assert.equal(m.get(id).state,'supervising');
+});

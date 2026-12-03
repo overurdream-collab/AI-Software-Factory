@@ -12,9 +12,15 @@ const known={
  react:'https://github.com/overurdream-collab/AI-Software-Factory/actions/runs/47038362155',
  flutter:'https://github.com/overurdream-collab/AI-Software-Factory/actions/runs/47037884666/job/144018571725'
 };
-async function probeImage(id){
+async function probeImage(id,profile){
  if(!oid.test(id??''))return false;
  try{
+  // The build worker pins a node registry manifest; frontend workers pin local image IDs.
+  if(profile==='build'){
+   const {stdout}=await run('docker',['image','inspect','--format','{{json .RepoDigests}}','node@'+id],{timeout:4000,maxBuffer:8192,windowsHide:true});
+   const refs=JSON.parse(stdout);
+   return Array.isArray(refs)&&refs.some(x=>typeof x==='string'&&x.endsWith('@'+id));
+  }
   const {stdout}=await run('docker',['image','inspect','--format','{{.Id}}',id],{timeout:4000,maxBuffer:4096,windowsHide:true});
   return stdout.trim()===id;
  }catch{return false;}
@@ -38,7 +44,7 @@ export function createReadiness({assurance,orders,frontendImages,buildImage,fetc
    const setup=assurance.snapshot();
    const safe=async f=>{try{return await f();}catch{return false;}};
    const [model,b,react,flutter,qa]=await Promise.all([
-    safe(()=>probeModel(fetchImpl)),safe(()=>inspectImage(setup.codingConfigured?buildImage:null)),
+    safe(()=>probeModel(fetchImpl)),safe(()=>inspectImage(setup.codingConfigured?buildImage:null,'build')),
     safe(()=>inspectImage(frontendImages.react)),safe(()=>inspectImage(frontendImages.flutter)),safe(()=>recoverQa({fetchImpl}))
    ]);
    const docket=orders.snapshot(), disk=orders.health()===true;
@@ -60,5 +66,23 @@ export function createReadiness({assurance,orders,frontendImages,buildImage,fetc
    cached={ts:Date.now(),report:result};return result;
   })().finally(()=>{pending=null;});
   return pending;
+ };
+}
+
+// Operational inputs come from trusted server options; a manager brief cannot provide them.
+export function createManagerPreflight({assurance,frontendImages={},buildImage,fetchImpl=fetch,inspectImage=probeImage}){
+ return async profile=>{
+  const workers=Object.entries(profile.tasks).filter(([,v])=>v.kind==='coding');
+  if(!workers.length)return {ok:false,checks:[],reason:'profile-has-no-executor'};
+  const configured=assurance.snapshot();
+  const model=await probeModel(fetchImpl);
+  const checks=await Promise.all(workers.map(async([task,spec])=>{
+   const isConfigured=spec.profile===null?configured.codingConfigured===true:configured.frontendProfiles?.includes(spec.profile)===true;
+   const image=spec.profile===null?buildImage:frontendImages[spec.profile];
+   let imagePresent=false;
+   if(isConfigured&&oid.test(image??''))try{imagePresent=await inspectImage(image,spec.profile??'build')===true;}catch{}
+   return {task,configured:isConfigured,imagePresent};
+  }));
+  return {ok:model&&checks.every(x=>x.configured&&x.imagePresent),model,checks};
  };
 }

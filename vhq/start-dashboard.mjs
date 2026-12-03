@@ -8,7 +8,7 @@ import {openAssurance} from './assurance/service.mjs';
 import {createFrontendAgent} from './frontend/agent.mjs';
 import {createCodingDispatch} from './assurance/coding-dispatch.mjs';
 import {openWorkOrders} from './operations/orders.mjs';
-import {createReadiness} from './operations/readiness.mjs';
+import {createReadiness,createManagerPreflight} from './operations/readiness.mjs';
 import {openManager} from './manager/manager.mjs';
 import {fileURLToPath} from 'node:url';
 const dashboardPort=Number(process.env.VHQ_PORT||8787);
@@ -30,7 +30,8 @@ const frontend=createFrontendAgent({images:frontendImages});
 const assurance=openAssurance({repositoryPath,frontend,frontendProfiles,databasePath:process.env.VHQ_ASSURANCE_DB||'vhq-assurance.sqlite',dispatch});
 const workOrders=openWorkOrders({databasePath:process.env.VHQ_ORDERS_DB||'vhq-orders.sqlite',assurance});
 const readiness=createReadiness({assurance,orders:workOrders,frontendImages,buildImage:process.env.VHQ_CODING_IMAGE_DIGEST});
-const manager=openManager({orders:workOrders,assurance,databasePath:process.env.VHQ_MANAGER_DB||'vhq-manager.sqlite',enabled:process.env.VHQ_MANAGER_LOCAL==='1'});
+const managerPreflight=createManagerPreflight({assurance,frontendImages,buildImage:process.env.VHQ_CODING_IMAGE_DIGEST});
+const manager=openManager({orders:workOrders,assurance,preflight:managerPreflight,databasePath:process.env.VHQ_MANAGER_DB||'vhq-manager.sqlite',enabled:process.env.VHQ_MANAGER_LOCAL==='1'});
 const observations={'deepseek-v4.1-flash-free':'quota-reported'};
 let probing=false;
 async function probeModel(modelID){

@@ -71,3 +71,11 @@ test('historical evidence never promotes unconfigured local workers or automatic
  assert.equal(byId.B.state,'blocked');assert.equal(byId.G.state,'blocked');assert.equal(byId.C.state,'manual');assert.equal(byId.D.state,'operational');
  assert.equal(byId.F.state,'blocked');assert.ok(byId.G.previousReact);
 });
+test('manager preflight checks exact configured model and the profile image',async()=>{
+ const {createManagerPreflight}=await import('./readiness.mjs');
+ const {selectManagerProfile}=await import('../manager/profiles.mjs');
+ const pin='dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364',image='sha256:'+'a'.repeat(64);
+ const ready=createManagerPreflight({assurance:{snapshot:()=>({frontendProfiles:['flutter']})},frontendImages:{flutter:image},inspectImage:async i=>i===image,fetchImpl:async()=>new Response(JSON.stringify({models:[{name:'qwen2.5-coder:7b',digest:pin}]}))});
+ assert.equal((await ready(selectManagerProfile('flutter-proof'))).ok,true);
+ assert.equal((await ready(selectManagerProfile('react-proof'))).ok,false);
+});

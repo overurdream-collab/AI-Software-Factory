@@ -248,6 +248,7 @@ const managerReasons={
  'interrupted-reconcile':'انقطع التخطيط؛ لا إعادة تنفيذ غير مؤكدة.',
  'worker-or-proof-blocked':'توقفت مرحلة أو غاب دليل مطابق، فلم يسلّم المدير شيئاً.',
  'worker-or-proof-failed':'فشل عامل أو فحص؛ لا تسليم.',
+ 'profile-preflight-blocked':'المسار غير مهيأ محليًا: تحقق من نموذج Ollama وصورة Docker المطلوبة.',
  'profile-changed':'تغيّر عقد التنفيذ؛ أُوقف الإسناد.',
  'supervision-deadline':'انتهت مهلة الإشراف؛ لا إسناد جديد.',
  'manager-plan-has-blockers':'أعلن المدير عوائق في خطته، ولم يُسند العمل.'
