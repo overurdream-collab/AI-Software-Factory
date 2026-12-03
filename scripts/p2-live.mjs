@@ -11,7 +11,7 @@ import {tick} from '../src/worker-loop.mjs';
 import {withHeartbeat} from '../src/heartbeat.mjs';
 import {executeLiveRepository} from '../src/repository-worker.mjs';
 import {git} from '../src/workspace.mjs';
-import {verifyRepositoryArtifact} from './acceptance.mjs';
+import {APP_TEST_PLAN,P2_TEST_PLAN,verifyRepositoryArtifact} from './acceptance.mjs';
 import {githubRemote,prepareRemotePatch,deliverDurable,deliveryKey} from '../src/github-delivery.mjs';
 
 const hash = text => createHash('sha256').update(text).digest('hex');
@@ -21,8 +21,14 @@ const stateRoot = resolve(process.env.P2_STATE_DIR || '/tmp/factory-p2-state');
 const root = join(stateRoot, 'work');
 const phase = process.argv[2];
 const model = 'qwen2.5-coder:1.5b';
-const verifier = 'p2-independent-F';
-const checkName = 'Factory live pilot acceptance';
+const appPilot = process.argv[3]==='task-app-v1';
+const testPlan = appPilot ? APP_TEST_PLAN : P2_TEST_PLAN;
+const verifier = appPilot ? 'app-independent-F' : 'p2-independent-F';
+const checkName = appPilot ? 'Factory app pilot acceptance' : 'Factory live pilot acceptance';
+const appBranch = 'dot/app-factory-pilot';
+const expectedAppModel = 'd7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668';
+const appGoal = 'Build a complete tiny in-memory task list web app in this single Node.js ES module, using only node:http, no dependencies. Start listening on process.env.PORT (default 3000), bind 127.0.0.1 by default. GET /health: 200. GET /: text/html, show an input and button, and use browser fetch to GET /api/tasks to render and POST /api/tasks to add. Render user titles with textContent, not HTML. GET /api/tasks: JSON list in creation order, initially empty. POST /api/tasks: parse JSON {title}, reject malformed JSON and empty or whitespace-only title with 400, otherwise return 201 JSON {id,title} with unique ids. Limit request body and title size. Unknown route: 404. No files, processes, network clients, or credentials. Return only the full source.';
+
 const runnerLimits = {timeoutMs: 60000, memoryMb: 256, cpus: 1, pids: 64, maxOutputBytes: 262144};
 await mkdir(root, {recursive: true});
 const write = (name, value) => writeFile(join(stateRoot,name), JSON.stringify(value,null,2)+'\n', {mode: 0o600});
@@ -64,11 +70,13 @@ async function checkAPI(token, head, passed, evidence) {
 if (phase === 'repair') {
   const baseCommit = (await git(repositoryPath,['rev-parse','HEAD'])).trim();
   const baseBranch = process.env.GITHUB_REF_NAME;
-  assert.match(baseBranch || '', /^coord\/p2-live-integration-v[0-9]+$/);
+  if(appPilot)assert.equal(baseBranch,appBranch);
+  else assert.match(baseBranch || '', /^coord\/p2-live-integration-v[0-9]+$/);
   const imageDigest = process.env.P2_IMAGE_DIGEST;
   assert.match(imageDigest || '', /^sha256:[a-f0-9]{64}$/);
   if (context) {
     const expectedRepairBase=process.env.P2_EXPECTED_REPAIR_BASE || baseCommit;
+    assert.equal(context.spec.testPlanId,testPlan.id,'checkpoint belongs to a different pilot');
     assert.equal(context.spec.baseCommit,expectedRepairBase,'checkpoint repair base must match the operator pin');
     assert.equal(context.sourceRevision,expectedRepairBase);
     assert.equal((await git(repositoryPath,['rev-parse','refs/remotes/origin/'+context.baseBranch])).trim(),expectedRepairBase,'repair base branch must remain immutable');
@@ -84,9 +92,10 @@ if (phase === 'repair') {
     const [version,tags] = await Promise.all([localJson('/api/version'),localJson('/api/tags')]);
     const installed = tags.models.find(x=>x.name===model || x.model===model);
     assert.ok(installed?.digest,'actual installed model digest required');
-    const spec = {version:1,id:'p2-live-'+baseCommit.slice(0,12),role:'dev',deps:[],
-      repository,baseCommit,allowedPaths:['fixtures/p2-clamp/clamp.mjs'],testPlanId:'p2-clamp-v1',
-      goal:'The current clamp implementation ignores the lower bound. Fix clamp(value, lower, upper) to enforce BOTH bounds: return lower below the lower bound, upper above the upper bound, and the original value inside the interval. Preserve the named ES module export clamp. Return only the complete revised JavaScript source. Do not change tests or create other files.',
+    if(appPilot)assert.equal(installed.digest,expectedAppModel,'installed app model differs from the verified pin');
+    const spec = {version:1,id:(appPilot?'app-live-':'p2-live-')+baseCommit.slice(0,12),role:'dev',deps:[],
+      repository,baseCommit,allowedPaths:[appPilot?'fixtures/app-pilot/server.mjs':'fixtures/p2-clamp/clamp.mjs'],testPlanId:testPlan.id,
+      goal:appPilot?appGoal:'The current clamp implementation ignores the lower bound. Fix clamp(value, lower, upper) to enforce BOTH bounds: return lower below the lower bound, upper above the upper bound, and the original value inside the interval. Preserve the named ES module export clamp. Return only the complete revised JavaScript source. Do not change tests or create other files.',
       limits:{maxAttempts:2,maxReviewAttempts:4,deadlineMs:300000,maxPatchBytes:16384}};
     context = {version:1,spec,baseBranch,imageDigest,model,providerObservation:{
       serverVersion:version.version,modelDigest:installed.digest,observedAt:new Date().toISOString()},
@@ -98,7 +107,7 @@ if (phase === 'repair') {
         ttl:60000,deadlineMs:300000,maxAttempts:2,maxReviewAttempts:4,
         execute:async(task,signal)=>{try{return await executeLiveRepository({spec,attemptId:task.attemptId,
           leaseToken:task.token,owner:task.worker,store,repositoryPath,root,
-          testPlan:{id:'p2-clamp-v1',commands:[{argv:['node','--test','--test-reporter=tap','fixtures/p2-clamp/checks.mjs'],cwd:'.'}]},
+          testPlan,
           runnerLimits,imageDigest,providerConfig:{model,timeoutMs:120000},
           approvedRepositories:[repository],signal});}catch(error){
             await write('execution-failure.json',{name:error.name,message:error.message});
@@ -131,6 +140,8 @@ if (phase === 'repair') {
   const token = process.env.GITHUB_TOKEN;
   assert.ok(token,'trusted host GitHub credential required');
   const {spec,imageDigest,baseBranch} = context;
+  assert.equal(spec.testPlanId,testPlan.id,'checkpoint belongs to a different pilot');
+  if(appPilot)assert.equal(baseBranch,appBranch);
   const store = new SQLiteStore(dbPath);
   const remote = githubRemote({token,allowlist:[repository]});
   const prepare = prepareRemotePatch({remote,repositoryPath,root});

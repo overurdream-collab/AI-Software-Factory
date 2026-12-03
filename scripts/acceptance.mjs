@@ -9,11 +9,13 @@ import {createProjectRunner} from '../src/sandbox.mjs';
 const exec=promisify(execFile);
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const oid=value=>typeof value==='string'&&/^[a-f0-9]{40}$/.test(value);
-const SOURCE='fixtures/p2-clamp/clamp.mjs';
-const CHECKS='fixtures/p2-clamp/checks.mjs';
-const CHECK_SOURCE=fileURLToPath(new URL('../fixtures/p2-clamp/checks.mjs',import.meta.url));
-export const P2_TEST_PLAN={id:'p2-clamp-v1',commands:[{argv:['node','--test','--test-reporter=tap',CHECKS],cwd:'.'}]};
-const commands=()=>structuredClone(P2_TEST_PLAN.commands);
+const plan=(id,checks)=>({id,commands:[{argv:['node','--test','--test-reporter=tap',checks],cwd:'.'}]});
+export const P2_TEST_PLAN=plan('p2-clamp-v1','fixtures/p2-clamp/checks.mjs');
+export const APP_TEST_PLAN=plan('task-app-v1','fixtures/app-pilot/checks.mjs');
+const targets=new Map([
+ [P2_TEST_PLAN.id,{source:'fixtures/p2-clamp/clamp.mjs',plan:P2_TEST_PLAN}],
+ [APP_TEST_PLAN.id,{source:'fixtures/app-pilot/server.mjs',plan:APP_TEST_PLAN}]
+]);
 const within=(parent,path)=>path===parent||path.startsWith(parent+sep);
 const forbidden=p=>p.split('/').some(n=>!n||n==='.'||n==='..'||/^(?:\.git|\.env(?:\..*)?|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials(?:\..*)?)$/i.test(n)||/\.(?:pem|key|p12|pfx)$/i.test(n));
 async function git(cwd,args,signal){
@@ -28,7 +30,7 @@ function parseTap(stdout){
  const valid=total===7&&passed===7&&failed===0&&skipped===0&&todo===0&&plans.length===1&&plans[0][1]==='7'&&oks===7&&!/^not ok /m.test(stdout)&&!/^(?:not )?ok .+ # (?:SKIP|TODO)\b/im.test(stdout);
  return {total,passed:passed??0,failed:failed??0,skipped:skipped??0,todo:todo??0,valid};
 }
-async function stageTracked(workspace,staging,signal){
+async function stageTracked(workspace,staging,checks,signal){
  const rows=(await git(workspace,['ls-files','--stage','-z'],signal)).split('\0').filter(Boolean);
  let bytes=0;
  if(rows.length>4000)throw Error('acceptance file count limit');
@@ -46,8 +48,8 @@ async function stageTracked(workspace,staging,signal){
   await mkdir(dirname(join(staging,path)),{recursive:true,mode:0o755});
   await writeFile(join(staging,path),data,{mode:match[1]==='100755'?0o755:0o644});
  }
- await mkdir(dirname(join(staging,CHECKS)),{recursive:true,mode:0o755});
- await writeFile(join(staging,CHECKS),await readFile(CHECK_SOURCE),{mode:0o644});
+ await mkdir(dirname(join(staging,checks)),{recursive:true,mode:0o755});
+ await writeFile(join(staging,checks),await readFile(fileURLToPath(new URL('../'+checks,import.meta.url))),{mode:0o644});
 }
 
 // Injection is exclusively for labelled component tests. Production export below fixes E's Docker runner.
@@ -55,7 +57,11 @@ export function createRepositoryArtifactVerifier({runnerFactory=createProjectRun
  return async function verifyRepositoryArtifact({spec,artifact,repositoryPath,root,store,attemptId,leaseToken,owner,imageDigest,runnerLimits,signal,testedCommit,logRoot,runnerTaskId,runnerAttemptId}){
   const startedAt=clock();
   const a=typeof artifact==='string'?JSON.parse(artifact):structuredClone(artifact);
-  if(spec?.version!==1||spec.testPlanId!==P2_TEST_PLAN.id||JSON.stringify(spec.allowedPaths)!==JSON.stringify([SOURCE])||!spec.id||!/^[-\w.]+\/[-\w.]+$/.test(spec.repository)||!oid(spec.baseCommit)||!Number.isSafeInteger(spec.limits?.maxPatchBytes)||spec.limits.maxPatchBytes<1)throw Error('invalid acceptance specification');
+  const target=targets.get(spec?.testPlanId);
+  if(!target)throw Error('invalid acceptance specification');
+  const {source:SOURCE,plan}=target;
+  const checks=plan.commands[0].argv[3];
+  if(spec?.version!==1||JSON.stringify(spec.allowedPaths)!==JSON.stringify([SOURCE])||!spec.id||!/^[-\w.]+\/[-\w.]+$/.test(spec.repository)||!oid(spec.baseCommit)||!Number.isSafeInteger(spec.limits?.maxPatchBytes)||spec.limits.maxPatchBytes<1)throw Error('invalid acceptance specification');
   if(a?.version!==2||a.kind!=='repository-patch'||a.taskId!==spec.id||a.attemptId!==attemptId||a.repository!==spec.repository||a.baseCommit!==spec.baseCommit||!oid(a.candidateTree)||typeof a.patch!=='string'||!a.patch||Buffer.byteLength(a.patch)>spec.limits.maxPatchBytes||sha(a.patch)!==a.patchSha256||JSON.stringify(a.changedPaths)!==JSON.stringify([SOURCE]))throw Error('invalid acceptance artifact');
   if(!store||!attemptId||!leaseToken||!owner||!/^sha256:[a-f0-9]{64}$/.test(imageDigest)||testedCommit!==undefined&&!oid(testedCommit))throw Error('invalid acceptance runner identity');
   const parent=await realpath(root),repo=await realpath(repositoryPath);
@@ -88,12 +94,12 @@ export function createRepositoryArtifactVerifier({runnerFactory=createProjectRun
    if(sha(observedPatch)!==a.patchSha256)throw Error('acceptance patch does not describe tested tree');
    const after=(await git(checkout,['ls-files','--stage','--',SOURCE],signal)).trim();
    if(after.slice(0,6)!==before.slice(0,6))throw Error('acceptance source mode changed');
-   await stageTracked(checkout,staging,signal);
+   await stageTracked(checkout,staging,checks,signal);
    const runProject=runnerFactory({store,taskId:runnerTaskId??spec.id,attemptId:runnerAttemptId??attemptId,leaseToken,owner,clock,imageDigest});
-   const result=await runProject({workspace:staging,commands:commands(),signal,limits:runnerLimits});
+   const result=await runProject({workspace:staging,commands:structuredClone(plan.commands),signal,limits:runnerLimits});
    signal?.throwIfAborted();
    const rows=result?.commands;
-   if(result?.runtime!=='docker'||result.imageDigest!==imageDigest||!Array.isArray(rows)||rows.length!==1||JSON.stringify(rows[0].argv)!==JSON.stringify(P2_TEST_PLAN.commands[0].argv)||rows[0].cwd!=='.'||!Number.isInteger(rows[0].exitCode)||typeof rows[0].stdout!=='string'||typeof rows[0].stderr!=='string')throw Error('incomplete acceptance runner evidence');
+   if(result?.runtime!=='docker'||result.imageDigest!==imageDigest||!Array.isArray(rows)||rows.length!==1||JSON.stringify(rows[0].argv)!==JSON.stringify(plan.commands[0].argv)||rows[0].cwd!=='.'||!Number.isInteger(rows[0].exitCode)||typeof rows[0].stdout!=='string'||typeof rows[0].stderr!=='string')throw Error('incomplete acceptance runner evidence');
    const tests=parseTap(rows[0].stdout);
    const passed=rows[0].exitCode===0&&tests.valid;
    const logs=[];

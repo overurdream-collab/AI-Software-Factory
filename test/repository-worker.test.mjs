@@ -16,7 +16,7 @@ async function fixture(t){
  await writeFile(join(repo,'math.mjs'),'export const add=(a,b)=>a-b;\n');
  await writeFile(join(repo,'math.test.mjs'),"import {test} from 'node:test';import assert from 'node:assert/strict';import {add} from './math.mjs';test('bug',()=>assert.equal(add(2,3),5));test('regression zero',()=>assert.equal(add(5,0),5));test('regression negative',()=>assert.equal(add(-2,3),1));\n");
  await symlink('math.mjs',join(repo,'alias.mjs'));await git(repo,['add','.']);await git(repo,['commit','-qm','fixture']);
- const baseCommit=(await git(repo,['rev-parse','HEAD'])).trim(),commands=[{argv:[process.execPath,'--test','math.test.mjs'],cwd:'.'}],evidence=[];
+ const baseCommit=(await git(repo,['rev-parse','HEAD'])).trim(),commands=[{argv:[process.execPath,'--test','--test-reporter=tap','math.test.mjs'],cwd:'.'}],evidence=[];
  // Trusted fixture only: real child processes, NOT a production sandbox.
  const runProject=async({workspace,commands,signal})=>({runtime:'local-fixture-not-sandbox',imageDigest:null,commands:await Promise.all(commands.map(async c=>{try{const r=await exec(c.argv[0],c.argv.slice(1),{cwd:workspace,signal,env:{PATH:process.env.PATH}});return {...c,exitCode:0,...r};}catch(e){if(!Number.isInteger(e.code))throw e;return {...c,exitCode:e.code,stdout:e.stdout,stderr:e.stderr};}}))});
  return {repo,root,evidence,args:{root,repositoryPath:repo,attemptId:'fixture-attempt',spec:{version:1,id:'fix',role:'dev',repository:'local/fixture',baseCommit,goal:'fix addition',allowedPaths:['math.mjs'],testPlanId:'math',limits:{maxAttempts:2,maxPatchBytes:4096,deadlineMs:30000}},testPlan:{id:'math',commands},runnerLimits:{timeoutMs:5000},generate:async()=> 'export const add=(a,b)=>a+b;\n',runProject,onEvidence:async e=>evidence.push(e)}};

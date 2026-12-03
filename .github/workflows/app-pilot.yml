@@ -1,0 +1,94 @@
+name: Factory app from an empty source
+on:
+  push:
+    branches: ['dot/app-factory-pilot']
+permissions:
+  contents: read
+concurrency:
+  group: factory-app-pilot
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OLLAMA_NO_CLOUD: '1'
+      P2_STATE_DIR: ${{ runner.temp }}/factory-app-checkpoint
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - name: Prepare Docker
+        run: |
+          docker pull node:22-alpine
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' node:22-alpine)
+          echo "P2_IMAGE_DIGEST=${image#*@}" >> "$GITHUB_ENV"
+      - name: Start pinned local inference
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama"
+          curl -fLsS --retry 2 --max-time 300 https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' --exclude='lib/ollama/rocm*'
+          OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$RUNNER_TEMP/ollama-models" "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:11434/api/version && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:11434/api/version
+          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:1.5b
+      - name: Generate and independently verify app
+        run: node scripts/p2-live.mjs repair task-app-v1
+      - name: Retain bounded pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-app-checkpoint
+          path: ${{ runner.temp }}/factory-app-checkpoint/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+  deliver:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+    env:
+      P2_STATE_DIR: ${{ runner.temp }}/factory-app-checkpoint
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: factory-app-checkpoint
+          path: ${{ runner.temp }}/factory-app-checkpoint/
+      - name: Restore exact verification image
+        run: |
+          digest=$(node -e 'const s=JSON.parse(require("node:fs").readFileSync(process.env.P2_STATE_DIR+"/context.json","utf8")).imageDigest;if(!/^sha256:[a-f0-9]{64}$/.test(s))process.exit(1);process.stdout.write(s)')
+          docker pull "node@$digest"
+      - name: Open review PR and verify exact remote commit
+        run: node scripts/p2-live.mjs deliver task-app-v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Retain delivery and exact-head evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-app-delivery
+          path: ${{ runner.temp }}/factory-app-checkpoint/
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
