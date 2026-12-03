@@ -50,7 +50,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: factory-app-checkpoint
-          path: ${{ runner.temp }}/factory-app-checkpoint/
+          path: |
+            ${{ runner.temp }}/factory-app-checkpoint/*.json
+            ${{ runner.temp }}/factory-app-checkpoint/state.sqlite
+            ${{ runner.temp }}/factory-app-checkpoint/*-logs/*.log
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14
@@ -89,7 +92,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: factory-app-delivery
-          path: ${{ runner.temp }}/factory-app-checkpoint/
+          path: |
+            ${{ runner.temp }}/factory-app-checkpoint/*.json
+            ${{ runner.temp }}/factory-app-checkpoint/state.sqlite
+            ${{ runner.temp }}/factory-app-checkpoint/*-logs/*.log
           if-no-files-found: ignore
           overwrite: true
           retention-days: 14

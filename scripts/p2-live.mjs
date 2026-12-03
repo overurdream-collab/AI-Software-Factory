@@ -27,8 +27,9 @@ const verifier = appPilot ? 'app-independent-F' : 'p2-independent-F';
 const checkName = appPilot ? 'Factory app pilot acceptance' : 'Factory live pilot acceptance';
 const appBranch = 'dot/app-factory-pilot';
 const expectedAppModel = 'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364';
-const appGoal = 'Replace the placeholder with a new working JavaScript server. Use import {createServer} from "node:http". Call server.listen(Number(process.env.PORT || 3000), "127.0.0.1"). Implement these HTTP routes: GET /health returns status 200; GET / returns text/html with an input and button, and browser JavaScript using fetch("/api/tasks") for display and adding tasks. Use textContent for titles. GET /api/tasks returns application/json, an array in insertion order, initially []. POST /api/tasks reads JSON with a title, returns 400 for invalid JSON or blank title, or 201 JSON {id,title} and stores that item in memory with unique id. Use a bounded request body. Unknown routes return 404. Place the complete implementation in the candidate field, not the placeholder.';
+const appGoal = 'Replace the placeholder with a new working JavaScript server. Use import {createServer} from "node:http". Call server.listen(Number(process.env.PORT || 3000), "127.0.0.1"). Implement these HTTP routes: GET /health returns status 200; GET / returns text/html with an input and button, and browser JavaScript using fetch("/api/tasks") for display and adding tasks. Use textContent for titles. GET /api/tasks returns application/json, an array in insertion order, initially []. POST /api/tasks reads JSON with a title, returns 400 for invalid JSON or blank title, or 201 JSON {id,title} and stores that item in memory with unique id. Mandatory shared state: declare const tasks = [] and a counter outside the request handler. On every successful POST use the counter for the unique id and push the new item into that same tasks array before you reply. GET /api/tasks must serialize the shared tasks array, never a literal empty array. Acceptance creates two tasks, then verifies both in order with distinct IDs. Limit request body, and do not double-send a response. Unknown routes return 404. Place the complete concise implementation in the candidate field.';
 
+const pilotDeadline = appPilot ? 540000 : 300000;
 const runnerLimits = {timeoutMs: 60000, memoryMb: 256, cpus: 1, pids: 64, maxOutputBytes: 262144};
 await mkdir(root, {recursive: true});
 const write = (name, value) => writeFile(join(stateRoot,name), JSON.stringify(value,null,2)+'\n', {mode: 0o600});
@@ -96,7 +97,7 @@ if (phase === 'repair') {
     const spec = {version:1,id:(appPilot?'app-live-':'p2-live-')+baseCommit.slice(0,12),role:'dev',deps:[],
       repository,baseCommit,allowedPaths:[appPilot?'fixtures/app-pilot/server.mjs':'fixtures/p2-clamp/clamp.mjs'],testPlanId:testPlan.id,
       goal:appPilot?appGoal:'The current clamp implementation ignores the lower bound. Fix clamp(value, lower, upper) to enforce BOTH bounds: return lower below the lower bound, upper above the upper bound, and the original value inside the interval. Preserve the named ES module export clamp. Return only the complete revised JavaScript source. Do not change tests or create other files.',
-      limits:{maxAttempts:2,maxReviewAttempts:4,deadlineMs:300000,maxPatchBytes:16384}};
+      limits:{maxAttempts:2,maxReviewAttempts:4,deadlineMs:pilotDeadline,maxPatchBytes:16384}};
     context = {version:1,spec,baseBranch,imageDigest,model,providerObservation:{
       serverVersion:version.version,modelDigest:installed.digest,observedAt:new Date().toISOString()},
       sourceRevision:baseCommit,startedAt:new Date().toISOString()};
@@ -104,11 +105,11 @@ if (phase === 'repair') {
     try {
       await store.transact(s=>enqueueSpec(s,spec));
       const result = await tick({store,role:'dev',worker:'p2-live-B',reviewer:verifier,
-        ttl:60000,deadlineMs:300000,maxAttempts:2,maxReviewAttempts:4,
+        ttl:60000,deadlineMs:pilotDeadline,maxAttempts:2,maxReviewAttempts:4,
         execute:async(task,signal)=>{try{return await executeLiveRepository({spec,attemptId:task.attemptId,
           leaseToken:task.token,owner:task.worker,store,repositoryPath,root,
           testPlan:appPilot?{...testPlan,feedbackByCase:['start server from the module at the assigned 127.0.0.1 port; /health returns 200','serve HTML with input and button; browser JavaScript must call /api/tasks','return the initial empty list as JSON','reject blank titles with status 400','reject invalid JSON with status 400','return 201 with the saved item; GET returns both in order with distinct ids','return 404 for unknown routes']}:testPlan,
-          runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?240000:120000},
+          runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?250000:120000},
           approvedRepositories:[repository],signal});}catch(error){
             await write('execution-failure.json',{name:error.name,message:error.message});
             console.error(JSON.stringify({phase:'B-execution-failed',name:error.name,message:error.message}));
