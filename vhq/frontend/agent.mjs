@@ -78,7 +78,7 @@ async function withDocker({profile,image,source,preflight=false}){
    const stdout=String(error?.stdout??'');
    const scriptStarted=stdout.includes('VHQ_FRONTEND_F_START '+profile.testPlan);
    if(!scriptStarted||error?.killed||error?.code===125||error?.code===126||error?.code===127)return {status:'blocked',reason:'verifier-unavailable'};
-   return {status:'fail',reason:'framework-check-failed'};
+   return {status:'fail',reason:'framework-check-failed',diagnostics:[...new Set([...stdout.matchAll(/^VHQ_FRONTEND_DIAG (TS[0-9]{4}|CASE-[1-4])$/gm)].map(m=>m[1]))].slice(0,8)};
   }finally{await docker(['rm','-f',name],5000).catch(()=>{});}
  }finally{await rm(root,{recursive:true,force:true}).catch(()=>{});}
 }
@@ -98,17 +98,19 @@ export function createFrontendAgent({images={},generate=localFrontendModel(),ver
   if(!profile)return result(framework,'blocked','مسار الواجهات المطلوب غير معتمد.');
   const pre=await preflight({profile,image,preflight:true});
   if(pre?.status!=='pass')return result(framework,'blocked','بيئة فحص الإطار المحلية غير متاحة؛ لم يُشغّل النموذج.',{reason:pre?.reason});
-  let feedback='';
+  let feedback='';const attempts=[];
   for(let attempt=1;attempt<=2;attempt++){
    let candidate;
    try{candidate=await generate({goal:profile.goal,feedback});}
    catch{return result(framework,'blocked','لم يتأكد اتصال نموذج Ollama المحلي أو انتهت مهلته. لا يوجد بديل مدفوع.',{reason:'model-unavailable'});}
-   if(!scopedSource(framework,candidate)){feedback='Only the requested component and permitted framework imports. Follow the exact identifiers and the pure UI scope.';continue;}
+   if(!scopedSource(framework,candidate)){attempts.push({reason:'source-scope'});feedback='Only the requested component and permitted framework imports. Follow the exact identifiers and the pure UI scope.';continue;}
    const e=await verify({profile,image,source:candidate});
    if(e?.status==='blocked')return result(framework,'blocked','تعذر تشغيل بيئة فحص الإطار؛ لا يوجد قبول.',{reason:e.reason});
    if(attestFrontend(profile,candidate,e,image))return result(framework,'pass','ولّد الوكيل المكوّن واجتاز فحص F المستقل على نفس الملف. لم يُدمج أو يُنشر.',{checks:[{id:e.plan,status:'pass',summary:'نجح فحص الإطار وأربع حالات قبول.'}],evidence:e,patch:candidate,filename:profile.filename});
-   feedback='Type or rendering tests failed. Verify the exact type names, named exports, exact three Arabic labels, RTL and the accessibility contract. Keep implementation compact.';
+   const diagnostics=Array.isArray(e?.diagnostics)?e.diagnostics.filter(x=>/^(TS[0-9]{4}|CASE-[1-4])$/.test(x)).slice(0,8):[];
+   attempts.push({reason:'framework-check-failed',diagnostics});
+   feedback=(diagnostics.length?'Verifier codes: '+diagnostics.join(', ')+'. ':'')+'Type or rendering tests failed. Verify the exact type names, named exports, exact three Arabic labels, RTL and the accessibility contract. Keep implementation compact.';
   }
-  return result(framework,'fail','لم يجتز المكوّن فحوص القبول بعد المحاولتين المحددتين؛ لم يُسلَّم.');
+  return result(framework,'fail','لم يجتز المكوّن فحوص القبول بعد المحاولتين المحددتين؛ لم يُسلَّم.',{attempts});
  };
 }

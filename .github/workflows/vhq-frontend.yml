@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        framework: [react, flutter]
+        framework: ${{ fromJSON(contains(github.event.head_commit.message, '[react-only]') && '["react"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter"]' || '["react","flutter"]') }}
     timeout-minutes: 35
     env:
       FRAMEWORK: ${{ matrix.framework }}
