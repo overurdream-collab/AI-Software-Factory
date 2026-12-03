@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[build-only]') && '["build"]' || '["review","react","build"]') }}
+        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[build-only]') && '["build"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter"]' || '["review","react","flutter","build"]') }}
     env:
       MODE: ${{ matrix.mode }}
       CHROME_BIN: /usr/bin/google-chrome
@@ -35,6 +35,12 @@ jobs:
           docker build -t vhq-ops-react:verified vhq/frontend/react
           image=$(docker image inspect --format '{{.Id}}' vhq-ops-react:verified)
           echo "VHQ_FRONTEND_REACT_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Build Flutter independent verifier
+        if: matrix.mode == 'flutter'
+        run: |
+          docker build -t vhq-ops-flutter:verified vhq/frontend/flutter
+          image=$(docker image inspect --format '{{.Id}}' vhq-ops-flutter:verified)
+          echo "VHQ_FRONTEND_FLUTTER_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Prepare isolated build image
         if: matrix.mode == 'build'
         run: |

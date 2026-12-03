@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 
-const mode=process.argv[2],wanted={review:'review-pilot',react:'react-component',build:'build-pilot'}[mode];
+const mode=process.argv[2],wanted={review:'review-pilot',react:'react-component',flutter:'flutter-component',build:'build-pilot'}[mode];
 assert.ok(wanted);
 const work=await mkdtemp(join(tmpdir(),'vhq-ops-browser-'));
 const port=18888,child=spawn(process.execPath,['vhq/start-dashboard.mjs'],{
