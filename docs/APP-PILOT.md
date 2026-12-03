@@ -20,7 +20,7 @@ The verifier restores its trusted checks, validates the exact candidate Git tree
 
 ## Separate real-browser acceptance
 
-`test/app-acceptance.browser.mjs` exports `verifyAppBrowser({origin})` and supports `node test/app-acceptance.browser.mjs --origin http://127.0.0.1:PORT`. It drives actual Chromium through CDP and checks initial server data rendering, button-driven creation, reload without duplicate entries, and markup titles remaining text. Chromium page requests are intercepted and denied unless their origin exactly matches the dedicated application proxy. Service worker access/bypass and downloads are disabled. A new temporary browser profile is removed after each run.
+`test/app-acceptance.browser.mjs` exports `verifyAppBrowser({origin})` and supports `node test/app-acceptance.browser.mjs --origin http://127.0.0.1:PORT`. It drives actual Chromium through CDP and checks initial server data rendering, button-driven creation, reload without duplicate entries, and markup titles remaining text. A browser-wide deny proxy allows only the dedicated application host and port, including requests from popups and workers. CDP observes network failures without pausing renderer requests or attaching additional debuggers. Service worker access/bypass and downloads are disabled. A new temporary browser profile is removed after each run.
 
 The caller must run the exact accepted artifact in the isolated runtime and bind this gate's result to its base commit, candidate tree and patch hash in trusted durable evidence. A standalone URL result or an unsigned `passed:true` field is not an artifact attestation. The ordinary component test command does not automatically execute this browser gate. Do not count HTTP markup acceptance as actual browser coverage.
 

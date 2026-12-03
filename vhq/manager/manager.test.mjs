@@ -60,3 +60,24 @@ test('manager can re-plan the same blocked order once without a second submissio
  assert.equal(manager.revise(id).error,'manager-revision-unavailable');
  assert.equal(manager.snapshot().orders.length,1);
 });
+
+test('compact planning preserves owner data and trusted scope without expanding capabilities',async()=>{
+ const {selectManagerProfile}=await import('./profiles.mjs');
+ const profile=selectManagerProfile('build-delivery'),brief='Actual Arabic requirement: أنشئ مهمة عربية وافحصها',feedback='Prior DAG omitted the security dependency',preflight={ok:true,model:'verified',images:['pinned']};
+ let request;
+ const planner=managerModel(async(url,opt)=>{
+  if(url.endsWith('/api/tags'))return new Response(JSON.stringify({models:[{name:'qwen2.5-coder:7b',digest:'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364'}]}));
+  request=JSON.parse(opt.body);
+  return new Response(JSON.stringify({done:true,response:JSON.stringify(shape)}));
+ });
+ assert.deepEqual(await planner({brief,feedback,profile,preflight}),shape);
+ const prompt=JSON.parse(request.prompt);
+ assert.equal(prompt.brief,brief);assert.equal(prompt.feedback,feedback);assert.deepEqual(prompt.verifiedHostPreflight,preflight);
+ assert.deepEqual(prompt.approvedExecutionProfile,{id:profile.id,version:profile.version,required:profile.required,tasks:Object.entries(profile.tasks).map(([task,x])=>({task,role:x.role,requiredBefore:x.requiredBefore??[]}))});
+ assert.equal(Object.hasOwn(prompt,'availableRoles'),false);
+ assert.equal(request.options.num_predict,800);assert.equal(request.model,'qwen2.5-coder:7b');
+ assert.match(request.system,/minified JSON/);assert.match(request.system,/3-6 English words/);assert.match(request.system,/Missing write credentials defer delivery/);
+ assert.match(request.system,/untrusted task data/);assert.match(request.system,/independent F/);
+ assert.equal(request.format.properties.jobs.items.properties.id.maxLength,3);
+ assert.ok(Buffer.byteLength(request.system)<1500);
+});

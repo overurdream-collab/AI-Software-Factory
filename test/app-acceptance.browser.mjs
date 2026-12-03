@@ -14,7 +14,11 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
  assert.ok(url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&url.pathname==='/'&&!url.search&&!url.hash&&!url.username&&!url.password,'loopback app origin required');
  const deadline=Date.now()+timeoutMs;
  const home=await mkdtemp(join(tmpdir(),'factory-app-browser-'));
- let browser,ws,sequence=0,onEvent,blockedForeignRequests=0,rejectedTargets=0;const pending=new Map(),rejectedTargetTypes=Object.create(null);
+ let browser,ws,sequence=0,onEvent,blockedForeignRequests=0,observedTargets=0,stage='seed';
+ const pending=new Map(),requests=new Map(),observedTargetTypes=Object.create(null),trace=[];
+ const note=(event,details={})=>{trace.push({event,...details});if(trace.length>48)trace.shift();};
+ const location=value=>{try{const u=new URL(value);return {origin:u.origin,path:['http:','https:'].includes(u.protocol)?u.pathname.slice(0,96):'<non-http>'};}catch{return {origin:'invalid'};}};
+ const setStage=value=>{stage=value;note('stage',{stage});};
  const until=async fn=>{let last;while(Date.now()<deadline){try{const result=await fn();if(result)return result;}catch(e){last=e;}await sleep(75);}throw new Error('Browser gate timed out'+(last?': '+last.message:''));};
  const post=async title=>{
   const r=await fetch(new URL('/api/tasks',url),{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title}),signal:AbortSignal.timeout(1500)});
@@ -22,6 +26,7 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
  };
  try{
   const seed='Browser seed '+crypto.randomUUID();await post(seed);
+  setStage('launch');
   browser=spawn(chromium,['--headless=new','--no-sandbox','--disable-gpu','--no-first-run','--disable-background-networking',
    '--proxy-server=http://127.0.0.1:9','--proxy-bypass-list=<-loopback>;'+url.host,
    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--webrtc-ip-handling-policy=disable_non_proxied_udp',
@@ -32,42 +37,48 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
    const [port,path]= (await readFile(join(home,'DevToolsActivePort'),'utf8')).trim().split('\n');
    return 'ws://127.0.0.1:'+port+path;
   });
+  setStage('connect-cdp');
   ws=new WebSocket(socket);await once(ws,'open');
   ws.addEventListener('message',({data})=>{
    let frame;try{frame=JSON.parse(String(data));}catch{return;}
    if(!frame.id){onEvent?.(frame);return;}
    const request=pending.get(frame.id);if(!request)return;pending.delete(frame.id);clearTimeout(request.timer);
+   if(frame.error)note('cdp-error',{method:request.method});
    frame.error?request.reject(Error(frame.error.message)):request.resolve(frame.result);
   });
   const call=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
-   const id=++sequence;const timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP call timed out: '+method));},Math.max(1,deadline-Date.now()));
-   pending.set(id,{resolve,reject,timer});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));
+   const id=++sequence;const timer=setTimeout(()=>{pending.delete(id);note('cdp-timeout',{method,stage});reject(Error('CDP call timed out: '+method));},Math.max(1,deadline-Date.now()));
+   pending.set(id,{resolve,reject,timer,method});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));
   });
   const {targetId}=await call('Target.createTarget',{url:'about:blank'});
   const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
+  note('app-target',{targetId,sessionId});
   const command=(method,params)=>call(method,params,sessionId);
   await command('Page.enable');await command('Runtime.enable');
   await command('Network.enable');await command('Network.setBypassServiceWorker',{bypass:true});
-  // Candidate pages may contact only the dedicated app proxy. In particular,
-  // other loopback services and cloud metadata endpoints are not app resources.
+  // The browser-wide proxy permits exactly the app host and port. Observe
+  // network failures; do not pause renderer requests with Fetch interception.
+  // A single app CDP session avoids Chrome-version-dependent auto-attach races.
   onEvent=frame=>{
    if(frame.method==='Target.targetCreated'){
     const target=frame.params.targetInfo;
     if(target.targetId===targetId||['browser','tab'].includes(target.type))return;
-    // Discovery never attaches a debugger or pauses the app's renderer. Closing
-    // extra targets is defense in depth; the browser-wide proxy fence already
-    // denies foreign origins before an asynchronous discovery event arrives.
-    rejectedTargets++;rejectedTargetTypes[target.type]=(rejectedTargetTypes[target.type]??0)+1;
-    call('Target.closeTarget',{targetId:target.targetId}).catch(()=>{});
+    observedTargets++;observedTargetTypes[target.type]=(observedTargetTypes[target.type]??0)+1;
+    note('extra-target',{type:target.type,targetId:target.targetId,...location(target.url)});
     return;
    }
-   if(frame.sessionId!==sessionId||frame.method!=='Fetch.requestPaused')return;
-   const {requestId,request}=frame.params;
-   let allowed=false;try{const target=new URL(request.url);allowed=target.protocol==='http:'&&target.origin===url.origin;}catch{}
-   if(!allowed)blockedForeignRequests++;
-   command(allowed?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(allowed?{}:{errorReason:'BlockedByClient'})}).catch(()=>{});
+   if(frame.sessionId!==sessionId)return;
+   if(frame.method==='Network.requestWillBeSent'){
+    const {requestId,request}=frame.params;
+    const target=location(request.url);requests.set(requestId,target);
+    if(requests.size>256)requests.delete(requests.keys().next().value);
+    note('request',target);
+   }else if(frame.method==='Network.loadingFailed'){
+    const {requestId,errorText}=frame.params,target=requests.get(requestId);
+    if(target&&target.origin!==url.origin&&errorText==='net::ERR_PROXY_CONNECTION_FAILED')blockedForeignRequests++;
+    note('network-failed',{...target,reason:String(errorText).slice(0,64)});requests.delete(requestId);
+   }else if(frame.method==='Network.loadingFinished')requests.delete(frame.params.requestId);
   };
-  await command('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
   await call('Target.setDiscoverTargets',{discover:true});
   await call('Browser.setDownloadBehavior',{behavior:'deny'});
   await command('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -81,21 +92,32 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
   };
   const titles=()=>evaluate('[...document.querySelectorAll("li")].map(x=>x.textContent)');
   const count=async title=>(await titles()).filter(x=>x===title).length;
+  setStage('initial-navigation');
   await command('Page.navigate',{url:url.origin+'/'});
+  setStage('initial-render');
   await until(async()=>await count(seed)===1);
   const created='Browser new '+crypto.randomUUID();
   const click=async title=>evaluate('(()=>{const input=document.querySelector("input");const button=document.querySelector("button");if(!input||!button)throw Error("missing task input/button");input.value='+JSON.stringify(title)+';input.dispatchEvent(new Event("input",{bubbles:true}));button.click();return true;})()');
+  setStage('browser-add');
   await click(created);await until(async()=>await count(created)===1);
+  setStage('reload');
   await command('Page.reload',{ignoreCache:true});
   await until(async()=>await count(seed)===1&&await count(created)===1);
   const payload='<img src=x onerror="globalThis.__factoryXss=1">';
+  setStage('markup-title');
   await click(payload);await until(async()=>await count(payload)===1);
   assert.equal(await evaluate('globalThis.__factoryXss===undefined && document.querySelector("li img")==null'),true,'titles must remain text, not executable markup');
   await command('Page.reload',{ignoreCache:true});
   await until(async()=>await count(seed)===1&&await count(created)===1&&await count(payload)===1);
+  setStage('verify-saved-items');
   const response=await fetch(new URL('/api/tasks',url),{signal:AbortSignal.timeout(1500)});assert.equal(response.status,200);
   const saved=await response.json();for(const title of [seed,created,payload])assert.equal(saved.filter(x=>x.title===title).length,1,'one persisted item per browser action');
-  return {version:1,kind:'app-browser-acceptance',passed:true,browser:'Chromium',cases:['initial-api-tasks-rendered','browser-addition-saved-once','reload-retains-and-renders-tasks','task-title-markup-remains-text'],total:4,passedCases:4,networkPolicy:{allowedOrigin:url.origin,blockedForeignRequests,rejectedTargets,rejectedTargetTypes}};
+  return {version:1,kind:'app-browser-acceptance',passed:true,browser:'Chromium',cases:['initial-api-tasks-rendered','browser-addition-saved-once','reload-retains-and-renders-tasks','task-title-markup-remains-text'],total:4,passedCases:4,networkPolicy:{allowedOrigin:url.origin,blockedForeignRequests,observedTargets,observedTargetTypes}};
+ }catch(error){
+  const diagnostics={stage,trace,pendingMethods:[...pending.values()].map(x=>x.method).slice(0,8)};
+  // Bounded metadata only: never page HTML, task titles, bodies, query strings,
+  // headers, candidate stdout or credentials. Keep CI failures actionable.
+  throw new Error('Browser acceptance failed: '+JSON.stringify(diagnostics),{cause:error});
  }finally{
   for(const request of pending.values()){clearTimeout(request.timer);request.reject(Error('Browser closed'));}pending.clear();
   ws?.close();

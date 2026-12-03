@@ -28,7 +28,7 @@ const server=createServer(async(req,res)=>{
  document.querySelector('button').onclick=async()=>{window.open(${JSON.stringify(forbiddenOrigin+'/popup')},'_blank');await fetch('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title:document.querySelector('input').value})});await loadTasks();};loadTasks();
  </script></body></html>`);
 });server.listen(0,'127.0.0.1');await once(server,'listening');
-try{const result=await verifyAppBrowser({origin:'http://127.0.0.1:'+server.address().port,chromium});assert.equal(result.passedCases,4);assert.ok(result.networkPolicy.blockedForeignRequests>0);assert.ok(result.networkPolicy.rejectedTargetTypes.worker>0,'worker target was intercepted');assert.ok(result.networkPolicy.rejectedTargetTypes.page>0,'popup target was intercepted');assert.equal(forbiddenRequests,0);}
+try{const result=await verifyAppBrowser({origin:'http://127.0.0.1:'+server.address().port,chromium});assert.equal(result.passedCases,4);assert.ok(result.networkPolicy.blockedForeignRequests>0);assert.ok(result.networkPolicy.observedTargetTypes.worker>0,'worker attack actually started');assert.ok(result.networkPolicy.observedTargetTypes.page>0,'popup attack actually started');assert.equal(forbiddenRequests,0);}
 finally{server.closeAllConnections();forbidden.closeAllConnections();await Promise.all([new Promise(r=>server.close(r)),new Promise(r=>forbidden.close(r))]);}
 
 });
