@@ -33,13 +33,21 @@ async function request(path,options){
 }
 const post=title=>request('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({title})});
 test('health endpoint responds',async()=>assert.equal((await request('/health')).status,200));
-test('browser page provides an input and creates tasks through the API',async()=>{
+test('browser page provides an input, creates tasks and loads existing tasks',async()=>{
  const r=await request('/'); assert.equal(r.status,200);assert.match(r.headers.get('content-type')??'',/^text\/html\b/i);
  const html=await r.text();assert.match(html,/<input\b/i);assert.match(html,/<button\b/i);assert.match(html,/\/api\/tasks/);
+ const script=html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i)?.[1]??'';
+ assert.match(script,/\b(?:async\s+)?function\s+loadTasks\s*\(/);
+ assert.match(script,/\bfetch\s*\(\s*['"]\/api\/tasks['"]\s*\)/);
+ assert.match(script,/\bloadTasks\s*\(\s*\)\s*;/);
 });
 test('new session has an empty list',async()=>assert.deepEqual(await (await request('/api/tasks')).json(),[]));
 test('invalid title is rejected',async()=>assert.equal((await post('   ')).status,400));
-test('malformed JSON is rejected',async()=>assert.equal((await request('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:'{'})).status,400));
+test('malformed JSON and oversized bodies are rejected',async()=>{
+ assert.equal((await request('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:'{'})).status,400);
+ assert.equal((await post('x'.repeat(2048))).status,413);
+ assert.deepEqual(await (await request('/api/tasks')).json(),[]);
+});
 test('tasks can be added and retrieved in order with distinct ids',async()=>{
  const titles=['Pilot '+crypto.randomUUID(),'Pilot '+crypto.randomUUID()];
  for(const title of titles){const r=await post(title);assert.equal(r.status,201);assert.equal((await r.json()).title,title);}
