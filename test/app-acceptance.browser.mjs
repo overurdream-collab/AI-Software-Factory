@@ -108,8 +108,8 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
     try{Object.defineProperty(target,'serviceWorker',{value:undefined,writable:false,configurable:false});}catch{}
    }
   `});
-  const evaluate=async expression=>{
-   const result=await command('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+  const evaluate=async (expression,{userGesture=false}={})=>{
+   const result=await command('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture});
    assert.equal(result.exceptionDetails,undefined,'browser JavaScript evaluation failed');return result.result.value;
   };
   const titles=()=>evaluate('[...document.querySelectorAll("li")].map(x=>x.textContent)');
@@ -119,7 +119,7 @@ export async function verifyAppBrowser({origin,chromium='/usr/bin/chromium',time
   setStage('initial-render');
   await until(async()=>await count(seed)===1);
   const created='Browser new '+crypto.randomUUID();
-  const click=async title=>evaluate('(()=>{const input=document.querySelector("input");const button=document.querySelector("button");if(!input||!button)throw Error("missing task input/button");input.value='+JSON.stringify(title)+';input.dispatchEvent(new Event("input",{bubbles:true}));button.click();return true;})()');
+  const click=async title=>evaluate('(()=>{const input=document.querySelector("input");const button=document.querySelector("button");if(!input||!button)throw Error("missing task input/button");input.value='+JSON.stringify(title)+';input.dispatchEvent(new Event("input",{bubbles:true}));button.click();return true;})()',{userGesture:true});
   setStage('browser-add');
   await click(created);await until(async()=>await count(created)===1);
   setStage('reload');
