@@ -26,8 +26,8 @@ export function createDashboard({registry,repository,token,expiresAt,clock=Date.
     const id=new URL(req.url,'http://localhost').searchParams.get('id');
     const patch=assurance?.artifact?.(id);
     if(patch==null)return send(404,{error:'artifact-not-found'});
-    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="factory-candidate.patch"'});
-    return res.end(patch);
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="'+patch.filename+'"'});
+    return res.end(patch.contents);
    }
    if(req.method==='POST'&&req.url==='/api/assurance'){
     if(!assurance)return send(503,{error:'assurance-unconfigured'});
@@ -36,9 +36,9 @@ export function createDashboard({registry,repository,token,expiresAt,clock=Date.
     for await(const chunk of req){size+=chunk.length;if(size>1024)return send(413,{error:'too-large'});parts.push(chunk);}
     let body;
     try{body=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{return send(400,{error:'invalid-json'});}
-    if(!body||Object.keys(body).length!==2||body.confirm!=='run-approved-profile'||!['coding','review'].includes(body.kind))
+    if(!body||Object.keys(body).some(k=>!['kind','confirm','profile'].includes(k))||body.confirm!=='run-approved-profile'||!['coding','review'].includes(body.kind)||('profile' in body&&(body.kind!=='coding'||!['react','flutter'].includes(body.profile))))
      return send(400,{error:'approved-profile-required'});
-    const result=assurance.start(body.kind);
+    const result=assurance.start(body.kind,body.profile??null);
     return send(result.error?409:202,result);
    }
    if(req.method==='GET'&&req.url==='/api/status')return send(200,{repository,testIntakeEnabled:!!testIntake,additionalBudget:0,providers:pilotEnabled?'opencode-pilot-enabled':'not-connected',assignments:registry.list({grant:grant('read'),repository,now:clock()}).map(a=>({...a,pilot:registry.pilotStatus(a.id)}))});

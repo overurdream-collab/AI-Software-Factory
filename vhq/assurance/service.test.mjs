@@ -41,3 +41,18 @@ test('dashboard route uses bearer token, rejects caller-defined scope and starts
  const res=await send({kind:'review',confirm:'run-approved-profile'});a.equal(res.status,202);a.equal((await res.json()).id,'fixed-id');
  const html=await (await fetch(origin)).text();a.match(html,/id="assurance-review"/);
 });
+test('frontend profile routes only configured framework and exposes only accepted artifact',async t=>{
+ const called=[];
+ const service=openAssurance({repositoryPath:'.',databasePath:':memory:',frontendProfiles:['react'],frontend:async profile=>{
+  called.push(profile); return {agent:'frontend',profile,status:'pass',patch:'export function StatusBadge() {}'};
+ }});
+ t.after(()=>service.close());
+ a.equal(service.start('coding','flutter').error,'frontend-unconfigured');
+ a.equal(service.start('review','react').error,'frontend-unconfigured');
+ const job=service.start('coding','react');a.equal(job.profile,'react');
+ await service.waitForIdle();
+ a.deepEqual(called,['react']);
+ a.equal(service.snapshot().jobs[0].result.patch,undefined);
+ a.equal(service.snapshot().jobs[0].result.artifactAvailable,true);
+ a.equal(service.artifact(job.id).filename,'StatusBadge.tsx');
+});

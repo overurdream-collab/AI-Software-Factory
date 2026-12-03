@@ -45,7 +45,7 @@ export async function recoverQa({pilot=PILOT,fetchImpl=fetch}={}){
  }catch{return row('blocked','دليل الاختبارات غير متاح الآن؛ لا يُعتمد الإصدار.',{evidenceUrl});}
 }
 
-export function openAssurance({repositoryPath,databasePath,dispatch,fetchImpl=fetch,pilot=PILOT,securityRunner=runSecurityAgent,qaRunner=recoverQa}){
+export function openAssurance({repositoryPath,databasePath,dispatch,frontend=null,frontendProfiles=[],fetchImpl=fetch,pilot=PILOT,securityRunner=runSecurityAgent,qaRunner=recoverQa}){
  const db=new DatabaseSync(databasePath);
  db.exec(`PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS assurance_jobs(
@@ -55,13 +55,14 @@ export function openAssurance({repositoryPath,databasePath,dispatch,fetchImpl=fe
  CHECK (state IN ('running','complete','blocked'))
  );
  CREATE UNIQUE INDEX IF NOT EXISTS assurance_running ON assurance_jobs(kind) WHERE state='running';`);
+ if(!db.prepare('PRAGMA table_info(assurance_jobs)').all().some(c=>c.name==='profile'))db.exec('ALTER TABLE assurance_jobs ADD COLUMN profile TEXT');
  db.prepare("UPDATE assurance_jobs SET state='blocked',finished=?,result=? WHERE state='running'").run(utc(),JSON.stringify({reason:'انقطع تشغيل اللوحة قبل تسجيل النتيجة. أعد التحقق يدوياً.'}));
  const select=db.prepare('SELECT * FROM assurance_jobs ORDER BY rowid DESC LIMIT 24');
  const finish=db.prepare('UPDATE assurance_jobs SET state=?,finished=?,result=? WHERE id=? AND state=\'running\'');
  const pending=new Set();
  let closed=false;
  function snapshot(){
-  return {repository:pilot.repository,revision:pilot.revision,scope:'pilot-only',codingConfigured:typeof dispatch==='function',jobs:select.all().map(x=>{
+  return {repository:pilot.repository,revision:pilot.revision,scope:'pilot-only',codingConfigured:typeof dispatch==='function',frontendProfiles,jobs:select.all().map(x=>{
    if(!x.result)return {...x,result:null};
    const {patch,...result}=JSON.parse(x.result);
    return {...x,result:{...result,artifactAvailable:typeof patch==='string'}};
@@ -85,26 +86,28 @@ export function openAssurance({repositoryPath,databasePath,dispatch,fetchImpl=fe
   const release=evaluateRelease({revision,requiredChecks:followUp?['independent-qa','pilot-requirements']:['independent-qa'],checks:followUp?[qa,followUp]:[qa],security});
   return {security,qa,release,production:{status:'blocked',summary:'هذا ملف قبول للتجربة فقط. النشر والإصدار الإنتاجي غير معتمدين.'}};
  }
- function start(kind){
+ function start(kind,profile=null){
   if(closed||!['review','coding'].includes(kind))return {error:'invalid-job'};
-  if(kind==='coding'&&typeof dispatch!=='function')return {error:'coding-unconfigured'};
+  if(profile!==null&&(kind!=='coding'||!['react','flutter'].includes(profile)||!frontendProfiles.includes(profile)||typeof frontend!=='function'))return {error:'frontend-unconfigured'};
+  if(kind==='coding'&&profile===null&&typeof dispatch!=='function')return {error:'coding-unconfigured'};
   if(db.prepare("SELECT id FROM assurance_jobs WHERE kind=? AND state='running'").get(kind))return {error:'already-running'};
   const id=randomUUID(),created=utc();
-  db.prepare("INSERT INTO assurance_jobs(id,kind,revision,state,created) VALUES (?,?,?,'running',?)").run(id,kind,pilot.revision,created);
-  const job=Promise.resolve().then(kind==='review'?review:dispatch).then(
+  db.prepare("INSERT INTO assurance_jobs(id,kind,revision,state,created,profile) VALUES (?,?,?,'running',?,?)").run(id,kind,pilot.revision,created,profile);
+  const job=Promise.resolve().then(kind==='review'?review:profile?()=>frontend(profile):dispatch).then(
    result=>{if(!closed)finish.run(result?.status==='blocked'?'blocked':'complete',utc(),JSON.stringify(result??{reason:'لم تصل نتيجة.'}),id);},
    ()=>{if(!closed)finish.run('blocked',utc(),JSON.stringify({reason:'تعذر إكمال المهمة؛ لا تعتمد نتيجة سابقة.'}),id);}
   ).catch(()=>{if(!closed)finish.run('blocked',utc(),JSON.stringify({reason:'تعذر حفظ الدليل.'}),id);});
   pending.add(job);void job.finally(()=>pending.delete(job)).catch(()=>{});
-  return {id,kind,state:'running',created};
+  return {id,kind,profile,state:'running',created};
  }
  function artifact(id){
   if(typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))return null;
   const raw=db.prepare("SELECT result FROM assurance_jobs WHERE id=? AND kind='coding' AND state='complete'").get(id)?.result;
   if(!raw)return null;
   const result=JSON.parse(raw);
-  if(result.agent!=='coding'||result.status!=='pass'||typeof result.patch!=='string'||Buffer.byteLength(result.patch)>16384)return null;
-  return result.patch;
+  if(!['coding','frontend'].includes(result.agent)||result.status!=='pass'||typeof result.patch!=='string'||Buffer.byteLength(result.patch)>16384)return null;
+  const filename=result.agent==='frontend'?{react:'StatusBadge.tsx',flutter:'status_badge.dart'}[result.profile]:'factory-candidate.patch';
+  return filename?{filename,contents:result.patch}:null;
  }
  const close=()=>{closed=true;db.close();};
  return {snapshot,start,artifact,close,waitForIdle:()=>Promise.allSettled([...pending])};

@@ -96,13 +96,16 @@ function renderAssurance(j){
  const reviewRunning=j.jobs.some(x=>x.kind==='review'&&x.state==='running');
  const codingRunning=j.jobs.some(x=>x.kind==='coding'&&x.state==='running');
  $('assurance-review').disabled=reviewRunning||assuranceBusy;
+ const frontendProfiles=j.frontendProfiles||[];
+ for(const id of ['react','flutter'])$('frontend-'+id).disabled=!frontendProfiles.includes(id)||codingRunning||assuranceBusy;
+ $('frontend-status').textContent=frontendProfiles.length?'المسارات المهيّأة: '+frontendProfiles.join(' · ')+' | التوليد محلي ويعتمد على Ollama.':'لم تُهيَّأ صور فحص React أو Flutter في هذه البيئة.';
  $('assurance-coding').disabled=!j.codingConfigured||codingRunning||assuranceBusy;
  $('assurance-coding').textContent=j.codingConfigured?'شغّل الوكيل البرمجي':'الوكيل البرمجي: البيئة غير مفعّلة';
  $('assurance-coding').title=j.codingConfigured?'نطاق تجريبي ثابت؛ تكاليف النموذج صفر':'الوكيل البرمجي يحتاج تفعيل Docker وOllama محلياً.';
  if(!j.jobs.length)assuranceText(root,'p','لا توجد نتائج بعد. شغّل الفحص من الزر أعلاه.');
  for(const job of j.jobs){
   const a=document.createElement('article');a.className='assurance-job';root.append(a);
-  assuranceText(a,'h3',(job.kind==='review'?'مراجعة الجودة والأمان':'تنفيذ برمجي تجريبي')+' · '+(assuranceLabels[job.state]||job.state));
+  assuranceText(a,'h3',(job.kind==='review'?'مراجعة الجودة والأمان':job.profile==='react'?'مهندس الواجهات · React':job.profile==='flutter'?'مهندس الواجهات · Flutter':'تنفيذ برمجي تجريبي')+' · '+(assuranceLabels[job.state]||job.state));
   assuranceText(a,'small',new Date(job.created).toLocaleString('ar-YE')+' · '+job.id.slice(0,8),'assurance-meta');
   function card(title,record){
    if(!record)return;
@@ -127,15 +130,15 @@ function renderAssurance(j){
    card('وكيل الجودة',job.result?.qa);card('وكيل الأمان',job.result?.security);
    card('قرار وكيل الإصدار',job.result?.release);card('الإصدار الإنتاجي',job.result?.production);
   }else{
-   card('الوكيل البرمجي',job.result);
+   card(job.profile?'مهندس الواجهات · G':'الوكيل البرمجي',job.result);
    if(job.result?.artifactAvailable){
-    const button=assuranceText(a,'button','حمّل التعديل للمراجعة','secondary');button.type='button';
+    const button=assuranceText(a,'button','حمّل الملف للمراجعة','secondary');button.type='button';
     button.onclick=async()=>{
      try{
       const response=await fetch('/api/assurance/artifact?id='+encodeURIComponent(job.id),{headers:{Authorization:'Bearer '+token}});
       if(!response.ok)throw Error('download');
       const href=URL.createObjectURL(await response.blob()),link=document.createElement('a');
-      link.download='factory-candidate.patch';link.href=href;link.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
+      link.download=job.profile==='react'?'StatusBadge.tsx':job.profile==='flutter'?'status_badge.dart':'factory-candidate.patch';link.href=href;link.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
      }catch{$('assurance-notice').textContent='تعذّر تنزيل التعديل. تحقّق من رمز الجلسة.';}
     };
    }
@@ -153,12 +156,12 @@ async function refreshAssurance(){
   renderAssurance(j);
  }catch{$('assurance-notice').textContent='تعذر الاتصال. حدّث الحالة للتحقق من المهام المحفوظة.';}
 }
-async function startAssurance(kind){
+async function startAssurance(kind,profile){
  if(assuranceBusy||!token)return;
- assuranceBusy=true;$('assurance-review').disabled=true;$('assurance-coding').disabled=true;
+ assuranceBusy=true;for(const id of ['react','flutter'])$('frontend-'+id).disabled=true;$('assurance-review').disabled=true;$('assurance-coding').disabled=true;
  $('assurance-notice').textContent='جارٍ تسجيل المهمة…';
  try{
-  const {ok,j}=await api('/api/assurance',{kind,confirm:'run-approved-profile'});
+  const {ok,j}=await api('/api/assurance',{kind,confirm:'run-approved-profile',...(profile?{profile}:{})});
   $('assurance-notice').textContent=ok?'بدأ التنفيذ. تظهر النتيجة والأدلة هنا.':j.error==='already-running'?'توجد مهمة من النوع نفسه قيد التشغيل.':'المهمة غير متاحة في هذه البيئة.';
  }catch{$('assurance-notice').textContent='الاتصال انقطع؛ تحقّق من سجل المهام قبل إعادة الطلب.';}
  finally{assuranceBusy=false;await refreshAssurance();}
@@ -166,3 +169,5 @@ async function startAssurance(kind){
 $('assurance-review').onclick=()=>startAssurance('review');
 $('assurance-coding').onclick=()=>{if(confirm('تشغيل مهمة برمجية تجريبية ثابتة داخل Docker؟ لن تُنشر أي تغييرات.'))void startAssurance('coding');};
 $('assurance-refresh').onclick=refreshAssurance;
+
+for(const framework of ['react','flutter'])$('frontend-'+framework).onclick=()=>{if(confirm('تشغيل مسار الواجهات التجريبي في عزل محلي من دون دمج أو نشر؟'))void startAssurance('coding',framework);};
