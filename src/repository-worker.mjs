@@ -2,6 +2,20 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createWorkspace,git,sourceFile,safePath,oid} from './workspace.mjs';
 const sha=s=>createHash('sha256').update(s).digest('hex');
+// TAP is untrusted. It may only select a fixed, operator-authored hint;
+// raw TAP, assertion values and candidate output never enter the model prompt.
+export function selectAssertionHints(tap, byCase, map){
+ if(typeof tap!=='string'||!Array.isArray(byCase)||!map)return [];
+ const allowed=new Set(byCase);
+ return tap.split(/(?=^not ok [1-9][0-9]? - )/m).flatMap(block=>{
+  const match=/^not ok ([1-9][0-9]?) - /.exec(block);
+  const n=Number(match?.[1]);
+  if(!allowed.has(n)||!Object.hasOwn(map,n))return [];
+  const found=/^\s+at TestContext\.<anonymous> \(file:\/\/[^\r\n()]*\/fixtures\/app-pilot\/checks\.mjs:([0-9]{1,3}):[0-9]{1,3}\)\s*$/m.exec(block);
+  const key=found?.[1];
+  return key&&Object.hasOwn(map[n],key)?[map[n][key]]:[];
+ }).slice(0,7);
+}
 // All dependencies except generate are operator supplied; runProject must be E's isolated runner in live mode.
 export async function repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,onEvidence=async()=>{},onArtifact=async()=>{},workspaceContext}){
  if(spec?.version!==1||spec.role!=='dev'||!oid(spec.baseCommit)||!spec.id||!attemptId||!/^[-\w.]+\/[-\w.]+$/.test(spec.repository)||!Array.isArray(spec.allowedPaths)||spec.allowedPaths.length!==1||testPlan?.id!==spec.testPlanId||!Array.isArray(testPlan.commands)||!testPlan.commands.length)throw Error('invalid pilot specification');
@@ -14,12 +28,13 @@ export async function repairRepository({spec,attemptId,repositoryPath,root,gener
  let completedArtifact;
  try{
   const file=await sourceFile(workspace,path,signal);let source=await readFile(file,'utf8'),feedback='';
-  let failedCases=[];
+  let failedCases=[],assertionHints=[],bestScore=Infinity,bestSource=source;
   const run=async phase=>{
    signal.throwIfAborted();const result=await runProject({workspace,commands:structuredClone(commands),signal,limits:runnerLimits});signal.throwIfAborted();
    if(!Array.isArray(result?.commands)||result.commands.length!==commands.length||result.commands.some((c,i)=>JSON.stringify(c.argv)!==JSON.stringify(commands[i].argv)||c.cwd!==commands[i].cwd||!Number.isInteger(c.exitCode)))throw Error('incomplete runner evidence');
    if(Array.isArray(testPlan.feedbackByCase)&&result.commands.length===1){
     failedCases=[...new Set([...String(result.commands[0].stdout??'').matchAll(/^not ok ([1-9][0-9]?) - /gm)].map(m=>Number(m[1])).filter(n=>n<=testPlan.feedbackByCase.length))];
+    assertionHints=selectAssertionHints(String(result.commands[0].stdout??''),failedCases,testPlan.feedbackByAssertion);
    }
    await onEvidence({phase,result,...(failedCases.length?{failedCases}:{})});return result.commands.every(c=>c.exitCode===0);
   };
@@ -47,8 +62,17 @@ export async function repairRepository({spec,attemptId,repositoryPath,root,gener
     await onArtifact(completedArtifact);
     return completedArtifact;
    }
-   source=candidate;feedback='\nPrevious candidate failed the operator test plan. Repair the failure without changing tests.';
-   if(failedCases.length) feedback+=' Address these requirements: '+failedCases.map(n=>testPlan.feedbackByCase[n-1]).join('; ')+'.';
+   const score=failedCases.length||Infinity;
+   const keepPrior=testPlan.retainBestCandidate===true&&score>bestScore;
+   if(!keepPrior){
+    source=candidate;bestSource=candidate;bestScore=score;
+    feedback='\nPrevious candidate failed the operator test plan. Repair the failure without changing tests.';
+    if(failedCases.length) feedback+=' Address these requirements: '+failedCases.map(n=>testPlan.feedbackByCase[n-1]).join('; ')+'.';
+    if(assertionHints.length)feedback+=' Specific failed assertions: '+assertionHints.join('; ')+'.';
+   }else{
+    source=bestSource;
+    feedback+=' Keep behavior that already passed; the latest replacement regressed additional checks, so work from the retained better candidate.';
+   }
   }
   throw Error('repair attempts exhausted');
  }finally{await cleanup({artifact:completedArtifact,reason:completedArtifact?'completed-repair':'interrupted-or-failed-repair'});}

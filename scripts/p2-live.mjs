@@ -25,6 +25,12 @@ const phase = process.argv[2];
 const appPilot = process.argv[3]==='task-app-v1';
 const model = appPilot ? 'qwen2.5-coder:7b' : 'qwen2.5-coder:1.5b';
 const testPlan = appPilot ? APP_TEST_PLAN : P2_TEST_PLAN;
+// Pinned acceptance-file coordinates map to fixed behavioral requirements only.
+const appAssertionHints={
+  6:{72:'Valid POST must set Content-Type application/json before ending its 201 response',73:'Respond with the saved object using exact title and a non-null stable id',75:'GET must return every saved object with the original title unchanged and in insertion order',76:'Allocate a different id for each successful POST',77:'Reading tasks must not mutate the stored list'},
+  7:{80:'Use HTTP 404 for an unknown path',82:'Return HTTP 405 for unsupported methods on each known route',83:'Every 405 must list that route’s allowed GET method',84:'The /api/tasks 405 Allow header must also list POST',86:'Unsupported methods cannot add, clear or otherwise change tasks'}
+};
+
 const verifier = appPilot ? 'app-independent-F' : 'p2-independent-F';
 const checkName = appPilot ? 'Factory app pilot acceptance' : 'Factory live pilot acceptance';
 const appBranch = process.env.P2_BASE_BRANCH || 'dot/app-factory-pilot';
@@ -33,7 +39,7 @@ const expectedAppModel = 'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed875
 const appGoal = [
   'Make a minimal repair of the supplied Node ES module; do not replace the app with a new implementation. Keep the current shared tasks array and counter, status and JSON shapes, inline browser UI, and localhost binding.',
   'Browser: add a named async loadTasks() that fetches GET /api/tasks, rebuilds the list, and uses textContent. Call loadTasks(); once on page load and again after a successful add. Keep the current form controls.',
-  'POST: count raw UTF-8 bytes before parsing, reject bodies over 1024 bytes with 413, and do not store partial data. Return 400 for malformed/missing JSON or non-string/blank titles. Valid POST remains 201 application/json with the saved id/title, and GET returns the same tasks in order.',
+  'POST: set Content-Type application/json before ending every successful 201 reply. Count raw UTF-8 bytes before parsing, reject bodies over 1024 bytes with 413, and do not store partial data. Return 400 for malformed/missing JSON or non-string/blank titles. Valid POST remains 201 application/json with the saved id/title, and GET returns the same tasks in order.',
   'Keep 404 for unknown paths. On known paths use 405 plus the Allow header for unsupported methods: GET for / and /health; GET, POST for /api/tasks. Leave dependencies and all other files untouched.',
   'Return only the JSON candidate field containing the complete revised file. Do not include explanations or Markdown.'
 ].join('\n');
@@ -142,7 +148,7 @@ if (phase === 'repair') {
           await rm(join(stateRoot,'execution-failure.json'),{force:true});
           return await executeLiveRepository({spec,attemptId:task.attemptId,
           leaseToken:task.token,owner:task.worker,store,repositoryPath,root,
-          testPlan:appPilot?{...testPlan,feedbackByCase:['start server from the module at the assigned 127.0.0.1 port; /health returns 200','serve HTML with input and button; browser must call loadTasks(); at startup and GET /api/tasks to render saved tasks','return the initial empty list as JSON','reject blank and all non-string titles with status 400','reject invalid JSON with 400 and bodies larger than 1024 bytes with 413 without adding tasks','return 201 with the saved item; GET returns both in order with distinct ids','unknown routes return 404 and known routes reject unsupported methods with 405 and an Allow header']}:testPlan,
+          testPlan:appPilot?{...testPlan,retainBestCandidate:true,feedbackByAssertion:appAssertionHints,feedbackByCase:['start server from the module at the assigned 127.0.0.1 port; /health returns 200','serve HTML with input and button; browser must call loadTasks(); at startup and GET /api/tasks to render saved tasks','return the initial empty list as JSON','reject blank and all non-string titles with status 400','reject invalid JSON with 400 and bodies larger than 1024 bytes with 413 without adding tasks','return 201 with the saved item; GET returns both in order with distinct ids','unknown routes return 404 and known routes reject unsupported methods with 405 and an Allow header']}:testPlan,
           runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?300000:120000},
           approvedRepositories:[repository],signal});}catch(error){
             const providerCodes=new Set(['TIMEOUT','UNAVAILABLE','HTTP_ERROR','MISSING_RESPONSE','RESPONSE_ERROR','RESPONSE_TOO_LARGE','INVALID_JSON','INCOMPLETE_GENERATION','INVALID_CANDIDATE','INVALID_REQUEST','INVALID_CONFIG']);

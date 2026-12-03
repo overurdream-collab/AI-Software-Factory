@@ -86,3 +86,20 @@ test('retry feedback contains only operator requirements, not candidate-controll
  };
  await repairRepository(args);assert.equal(calls,2);
 });
+
+test('a broad regression cannot replace the better repair starting point',async t=>{
+ const {args}=await fixture(t);
+ let calls=0;
+ const better='export const add=(a,b)=>a+b+(a===-2?1:0);\n';
+ args.testPlan.retainBestCandidate=true;
+ args.spec.limits.maxAttempts=3;
+ args.testPlan.feedbackByCase=['sum','zero','negative operands'];
+ args.generate=async ({source,goal})=>{
+  if(++calls===1)return better;
+  if(calls===2)return 'export const add=(a,b)=>42;\n';
+  assert.equal(source,better);
+  assert.match(goal,/latest replacement regressed/);
+  return 'export const add=(a,b)=>a+b;\n';
+ };
+ await repairRepository(args);assert.equal(calls,3);
+});
