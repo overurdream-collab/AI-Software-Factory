@@ -61,3 +61,21 @@ test('different commit, altered patch, substituted verifier, or missing attestat
  ];
  for(const mutate of mutations){const x=evidence();mutate(x);assert.equal(validateCodingEvidence(x),null);}
 });
+
+test('pinned source can be materialized when reachable only from a remote-tracking ref',async t=>{
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util'),
+ {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const exec=promisify(execFile),root=await mkdtemp(join(tmpdir(),'pinned-worker-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const local=join(root,'local'),checkout=join(root,'checkout');await mkdir(local);
+ const git=async(cwd,args,timeout=10000)=>{try{const r=await exec('git',args,{cwd,timeout});return {code:0,output:r.stdout};}catch(e){return {code:e.code,output:e.stdout};}};
+ const must=async(...args)=>{const r=await git(local,args);assert.equal(r.code,0,args.join(' '));return r.output.trim();};
+ await must('init','-q','-b','original');await must('config','user.name','Fixtures');await must('config','user.email','fixtures@example.invalid');
+ await writeFile(join(local,'src.txt'),'approved\n');await must('add','src.txt');await must('commit','-qm','approved fixture');
+ const pin=await must('rev-parse','HEAD');await must('update-ref','refs/remotes/origin/approved',pin);
+ await must('switch','--orphan','operator');await must('rm','-rf','--ignore-unmatch','.');
+ await must('commit','--allow-empty','-qm','unrelated operator checkout');await must('branch','-D','original');
+ const {materializeLocalRevision}=await import('./coding-dispatch.mjs');
+ await materializeLocalRevision({git,root,local,checkout,revision:pin});
+ assert.equal((await git(checkout,['show','HEAD:src.txt'])).output,'approved\n');
+});

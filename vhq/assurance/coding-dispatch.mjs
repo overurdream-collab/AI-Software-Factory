@@ -45,6 +45,21 @@ function envFor(root){
   OLLAMA_NO_CLOUD:'1',GITHUB_REF_NAME:BRANCH};
 }
 
+// Fetch the approved object explicitly. A clone of the current operator branch may
+// not include a pinned object reachable only through a remote-tracking ref.
+export async function materializeLocalRevision({git,root,local,checkout,revision}){
+ if(!OID.test(revision??'')||![root,local,checkout].every(isAbsolute))throw Error('invalid checkout pin');
+ await mkdir(checkout);
+ if((await git(checkout,['init','--quiet','--template='],20000)).code!==0)throw Error('checkout init failed');
+ if((await git(checkout,['fetch','--quiet','--no-tags','--no-recurse-submodules','--',local,revision],60000)).code!==0)
+  throw Error('pinned local object fetch failed');
+ const fetched=await git(checkout,['rev-parse','--verify','FETCH_HEAD^{commit}']);
+ if(fetched.code!==0||fetched.output.trim()!==revision)throw Error('pinned fetch mismatch');
+ if((await git(checkout,['update-ref','refs/heads/approved-pilot',revision],15000)).code!==0||
+    (await git(checkout,['checkout','--quiet','--detach',revision],30000)).code!==0)throw Error('pinned checkout failed');
+ const exact=await git(checkout,['rev-parse','HEAD']);
+ if(exact.code!==0||exact.output.trim()!==revision)throw Error('revision mismatch');
+}
 async function readJson(path,max=1024*1024){
  const stat=await lstat(path);
  if(!stat.isFile()||stat.size>max)throw Error('invalid evidence file');
@@ -118,12 +133,7 @@ export function createCodingDispatch({repositoryPath,imageDigest}={}){
    phase='prepare';
    const checkout=join(root,'checkout'), stateDir=join(root,'state');
    await mkdir(stateDir);
-   const clone=await git(root,['clone','--quiet','--no-local','--no-checkout','--no-tags','--template=','--',local,checkout],60000);
-   if(clone.code!==0)throw Error('local clone failed');
-   if((await git(checkout,['checkout','--quiet','--detach',CODING_PILOT_REVISION],30000)).code!==0)
-    throw Error('checkout failed');
-   const exact=await git(checkout,['rev-parse','HEAD']);
-   if(exact.code!==0||exact.output.trim()!==CODING_PILOT_REVISION)throw Error('revision mismatch');
+   await materializeLocalRevision({git,root,local,checkout,revision:CODING_PILOT_REVISION});
    phase='repair';
    const run=await execute(process.execPath,['scripts/p2-live.mjs','repair','task-app-v1'],{
     cwd:checkout,env:{...env,P2_STATE_DIR:stateDir,P2_IMAGE_DIGEST:imageDigest},ms:640000});
@@ -144,7 +154,7 @@ export function createCodingDispatch({repositoryPath,imageDigest}={}){
    if(!evidence)return safe('blocked','acceptance-evidence-missing','لم تتطابق أدلة القبول، فلا يُحسب التنفيذ ناجحاً.');
    return safe('pass','independent-acceptance','أنشأ العامل التطبيق في العزل واجتاز سبعة اختبارات مستقلة. لم يدمج ولم ينشر.',{...evidence,patch:context.artifact.patch});
   }catch{
-   return safe('blocked',phase==='verification'?'acceptance-evidence-missing':'runtime-unavailable','تعذر التحقق من بيئة التنفيذ أو دليل القبول.');
+   return safe('blocked',phase==='verification'?'acceptance-evidence-missing':phase==='prepare'?'pinned-checkout-unavailable':'runtime-unavailable','تعذر التحقق من بيئة التنفيذ أو دليل القبول.');
   }finally{
    try{if(root)await rm(root,{recursive:true,force:true});}catch{}
    running=false;

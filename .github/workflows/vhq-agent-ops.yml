@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [review, react, build]
+        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[build-only]') && '["build"]' || '["review","react","build"]') }}
     env:
       MODE: ${{ matrix.mode }}
       CHROME_BIN: /usr/bin/google-chrome
