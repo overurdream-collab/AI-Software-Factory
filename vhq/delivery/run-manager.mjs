@@ -5,7 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {openManager} from '../manager/manager.mjs';
 import {openWorkOrders} from '../operations/orders.mjs';
 import {openAssurance} from '../assurance/service.mjs';
-import {codingFailureReason} from '../assurance/coding-reasons.mjs';
+import {codingFailureReason,codingProgress} from '../assurance/coding-reasons.mjs';
 import {createCodingDispatch} from '../assurance/coding-dispatch.mjs';
 import {createManagerPreflight} from '../operations/readiness.mjs';
 import {createDeliveryCallback} from './bridge.mjs';
@@ -47,14 +47,15 @@ try{
   const steps=order.execution?.steps??[];
   const buildStep=steps.find(x=>x.task==='build-pilot'&&['failed','blocked'].includes(x.state));
   const buildOrder=buildStep&&orders.get(buildStep.orderId);
-  const workerReason=buildOrder?.jobId?codingFailureReason(assurance.getJob(buildOrder.jobId)?.result?.reason):null;
-  const state=JSON.stringify({state:order.state,steps:steps.map(x=>({task:x.task,state:x.state})),reason:order.reason,workerReason});
+  const worker=buildOrder?.jobId?assurance.getJob(buildOrder.jobId)?.result:null;
+  const workerReason=codingFailureReason(worker?.reason),workerProgress=codingProgress(worker?.progress);
+  const state=JSON.stringify({state:order.state,steps:steps.map(x=>({task:x.task,state:x.state})),reason:order.reason,workerReason,workerProgress});
   if(state!==previous){console.log(state);previous=state;}
   if(['completed','blocked','failed'].includes(order.state)){
    const receipt=order.execution?.receipt;
    const status=order.state==='completed'&&receipt?.status==='delivered'?'delivered':
     order.reason==='accepted-awaiting-delivery'?'accepted-awaiting-delivery':order.state;
-   const sanitized={version:1,orderId:request.orderId,sourceRevision:revision,status,reason:order.reason,workerReason,
+   const sanitized={version:1,orderId:request.orderId,sourceRevision:revision,status,reason:order.reason,workerReason,workerProgress,
     delivery:receipt?.delivery??null,candidateTree:receipt?.candidateTree??null,artifactSha256:receipt?.artifactSha256??null,
     independentAccepted:receipt?.independentAccepted===true,tests:receipt?.tests??null,merged:false,
     continuous24HoursVerified:false};

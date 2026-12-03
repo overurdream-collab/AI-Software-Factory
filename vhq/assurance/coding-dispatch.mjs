@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {isAbsolute, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {SQLiteStore} from '../../src/sqlite-store.mjs';
-import {providerFailureReason} from './coding-reasons.mjs';
+import {codingProgress,providerFailureReason} from './coding-reasons.mjs';
 import {validateWorkIntent} from '../operations/intent.mjs';
 
 // Historical pilot identity for legacy report consumers; never an execution default.
@@ -158,9 +158,10 @@ export function createCodingDispatch({repositoryPath,imageDigest,sourceRevision=
     cwd:checkout,env:{...env,GITHUB_REF_NAME:baseBranch,P2_BASE_BRANCH:baseBranch,P2_EXPECTED_SOURCE_REVISION:sourceRevision,P2_STATE_DIR:stateDir,P2_IMAGE_DIGEST:imageDigest,...(intent?{P2_TASK_INTENT_FILE:intentPath}:{})},ms:1200000});
    if(run.killed){interrupted=true;return safe('blocked','runtime-interrupted','تم إيقاف العامل عند تجاوز حدود التنفيذ؛ راجع العزل قبل التكرار.');}
    if(run.code!==0){
-    let reason='repair-not-accepted';
+    let reason='repair-not-accepted', progress=null;
     try{reason=providerFailureReason((await readJson(join(stateDir,'execution-failure.json'),1024))?.reason)??reason;}catch{}
-    return safe('fail',reason,'نفّذ العامل المحاولة، لكن لم يثبت قبول المرشح. لم يُسلَّم شيء.');
+    try{progress=codingProgress(await readJson(join(stateDir,'repair-progress.json'),1024));}catch{}
+    return safe('fail',reason,'نفّذ العامل المحاولة، لكن لم يثبت قبول المرشح. لم يُسلَّم شيء.',{progress});
    }
    phase='verification';
    const context=await readJson(join(stateDir,'context.json'));

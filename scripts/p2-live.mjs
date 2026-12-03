@@ -57,6 +57,11 @@ try { context = JSON.parse(await readFile(contextPath,'utf8')); } catch (e) { if
 async function exportState(store) {
   // No GitHub credentials are ever placed in the state or candidate workspace.
   const state = await store.transact(s => structuredClone(s));
+  const events=(state.repositoryEvidence??[]).filter(e=>e.testPlanId==='task-app-v1'||e.taskId?.startsWith('app-live-'));
+  const attempted=events.filter(e=>e.phase==='started').length;
+  const candidates=events.filter(e=>/^candidate-[1-9][0-9]?$/.test(e.phase));
+  const failedCases=[...new Set(candidates.flatMap(e=>Array.isArray(e.failedCases)?e.failedCases:[]))].filter(n=>Number.isInteger(n)&&n>=1&&n<=7).sort((a,b)=>a-b);
+  await write('repair-progress.json',{attempted,candidates:candidates.length,failedCases,elapsedMs:Date.now()-Date.parse(context.startedAt)});
   await write('state-summary.json', {
     tasks: state.tasks.map(({id,state,attemptId,attempts})=>({id,state,attemptId,attempts})),
     repositoryEvidence: state.repositoryEvidence, deliveries: state.deliveries?.map(({token,...delivery})=>delivery),
