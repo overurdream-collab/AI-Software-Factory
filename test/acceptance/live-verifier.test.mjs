@@ -54,6 +54,8 @@ test('fixed runner substitute: verifies patch independently, sanitized staging a
   assert.equal((await readFile(join(stage,SOURCE),'utf8')).includes('Math.max'),true);
   await assert.rejects(lstat(join(stage,'.git')),{code:'ENOENT'});
   assert.match(await readFile(join(stage,'fixtures/p2-clamp/checks.mjs'),'utf8'),/fractional/);
+  assert.match(await readFile(join(stage,'fixtures/p3-acceptance/evaluate.mjs'),'utf8'),/never imports the candidate module/);
+  assert.match(await readFile(join(stage,'fixtures/p3-acceptance/evaluate-worker.mjs'),'utf8'),/before candidate import/);
  }})});
  const result=await verify(args);assert.equal(result.passed,true);
  const e=JSON.parse(result.evidence);assert.equal(e.kind,'acceptance');assert.equal(e.verifierId,'independent-F');assert.equal(e.tests.passed,7);assert.equal(e.commands[0].status,'passed');
@@ -114,5 +116,5 @@ test('fixed runner substitute: separate audit lease does not change the reviewed
  const evidence=JSON.parse(result.evidence);assert.equal(result.passed,true);assert.equal(evidence.taskId,args.spec.id);assert.equal(evidence.attemptId,args.attemptId);assert.equal(evidence.testedCommit,head);
 }));
 test('production E runner refuses a stale review lease before calling Docker',()=>fixture(async({args})=>{
- await assert.rejects(createRepositoryArtifactVerifier()({...args,leaseToken:'stale-control-token'}),/stale resource lease/);
+ await assert.rejects(createRepositoryArtifactVerifier()({...args,leaseToken:'stale-control-token'}),/stale workspace lease/);
 }));

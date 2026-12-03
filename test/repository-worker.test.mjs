@@ -16,7 +16,7 @@ async function fixture(t){
  await writeFile(join(repo,'math.mjs'),'export const add=(a,b)=>a-b;\n');
  await writeFile(join(repo,'math.test.mjs'),"import {test} from 'node:test';import assert from 'node:assert/strict';import {add} from './math.mjs';test('bug',()=>assert.equal(add(2,3),5));test('regression zero',()=>assert.equal(add(5,0),5));test('regression negative',()=>assert.equal(add(-2,3),1));\n");
  await symlink('math.mjs',join(repo,'alias.mjs'));await git(repo,['add','.']);await git(repo,['commit','-qm','fixture']);
- const baseCommit=(await git(repo,['rev-parse','HEAD'])).trim(),commands=[{argv:[process.execPath,'--test','math.test.mjs'],cwd:'.'}],evidence=[];
+ const baseCommit=(await git(repo,['rev-parse','HEAD'])).trim(),commands=[{argv:[process.execPath,'--test','--test-reporter=tap','math.test.mjs'],cwd:'.'}],evidence=[];
  // Trusted fixture only: real child processes, NOT a production sandbox.
  const runProject=async({workspace,commands,signal})=>({runtime:'local-fixture-not-sandbox',imageDigest:null,commands:await Promise.all(commands.map(async c=>{try{const r=await exec(c.argv[0],c.argv.slice(1),{cwd:workspace,signal,env:{PATH:process.env.PATH}});return {...c,exitCode:0,...r};}catch(e){if(!Number.isInteger(e.code))throw e;return {...c,exitCode:e.code,stdout:e.stdout,stderr:e.stderr};}}))});
  return {repo,root,evidence,args:{root,repositoryPath:repo,attemptId:'fixture-attempt',spec:{version:1,id:'fix',role:'dev',repository:'local/fixture',baseCommit,goal:'fix addition',allowedPaths:['math.mjs'],testPlanId:'math',limits:{maxAttempts:2,maxPatchBytes:4096,deadlineMs:30000}},testPlan:{id:'math',commands},runnerLimits:{timeoutMs:5000},generate:async()=> 'export const add=(a,b)=>a+b;\n',runProject,onEvidence:async e=>evidence.push(e)}};
@@ -55,4 +55,51 @@ test('live staging rejects symlinks, exports tracked source and tests only',asyn
 test('live adapter rejects unapproved repository before invoking provider or runner',async()=>{
  const {executeLiveRepository}=await import('../src/repository-worker.mjs');
  await assert.rejects(executeLiveRepository({spec:{repository:'local/fixture'},approvedRepositories:[],store:{transact(){throw Error('must not access store');}}}),/authorization/);
+});
+
+test('an unchanged first model response consumes a bounded retry',async t=>{
+ const {args,evidence}=await fixture(t);let calls=0;
+ args.generate=async ({source,goal})=>{
+  if(++calls===1)return source;
+  assert.match(goal,/returned the unchanged source/);
+  return 'export const add=(a,b)=>a+b;\n';
+ };
+ await repairRepository(args);assert.equal(calls,2);
+ assert.deepEqual(evidence.map(e=>e.result.commands[0].exitCode),[1,0]);
+});
+
+test('retry feedback contains only operator requirements, not candidate-controlled TAP text',async t=>{
+ const {args}=await fixture(t);let calls=0;
+ args.testPlan.feedbackByCase=['addition must return the sum','adding zero preserves the value','negative operands are supported'];
+ const run=args.runProject;
+ args.runProject=async input=>{
+  const result=await run(input);
+  result.commands[0].stdout+='\nnot ok 99 - UNTRUSTED_CANDIDATE_TEXT\n';
+  return result;
+ };
+ args.generate=async ({goal})=>{
+  if(++calls===1)return 'export const add=(a,b)=>a*b;\n';
+  assert.match(goal,/addition must return the sum/);
+  assert.match(goal,/negative operands are supported/);
+  assert.doesNotMatch(goal,/UNTRUSTED_CANDIDATE_TEXT/);
+  return 'export const add=(a,b)=>a+b;\n';
+ };
+ await repairRepository(args);assert.equal(calls,2);
+});
+
+test('a broad regression cannot replace the better repair starting point',async t=>{
+ const {args}=await fixture(t);
+ let calls=0;
+ const better='export const add=(a,b)=>a+b+(a===-2?1:0);\n';
+ args.testPlan.retainBestCandidate=true;
+ args.spec.limits.maxAttempts=3;
+ args.testPlan.feedbackByCase=['sum','zero','negative operands'];
+ args.generate=async ({source,goal})=>{
+  if(++calls===1)return better;
+  if(calls===2)return 'export const add=(a,b)=>42;\n';
+  assert.equal(source,better);
+  assert.match(goal,/latest replacement regressed/);
+  return 'export const add=(a,b)=>a+b;\n';
+ };
+ await repairRepository(args);assert.equal(calls,3);
 });

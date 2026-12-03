@@ -1,0 +1,103 @@
+name: Unified factory acceptance and delivery
+on:
+  push:
+    branches: ['coord/unified-factory-v1']
+  workflow_dispatch:
+    inputs:
+      live:
+        description: Run the qualified app task with the real local model and open a review PR
+        type: boolean
+        default: false
+      brief:
+        description: One task within the approved task-list app repair profile
+        type: string
+        default: 'Repair the existing task-list app: load saved tasks on initial page load and after adding, display titles safely as text, and reject request bodies exceeding 1024 bytes without breaking later requests. Preserve the existing API and independently verify the result before opening a review PR.'
+permissions:
+  contents: read
+concurrency:
+  group: unified-factory-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify integrated core, manager, and delivery policy
+        run: node --test test/*.test.mjs test/acceptance/*.test.mjs vhq/*.test.mjs vhq/assurance/*.test.mjs vhq/frontend/*.test.mjs vhq/operations/*.test.mjs vhq/manager/*.test.mjs vhq/delivery/*.test.mjs
+  live:
+    needs: qualify
+    if: github.ref_name == 'coord/unified-factory-v1' && (inputs.live == true || contains(github.event.head_commit.message, '[unified-live]'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+    env:
+      OLLAMA_NO_CLOUD: '1'
+      CHROME_BIN: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Initialize private checkpoint directory and pinned execution image
+        run: |
+          umask 077
+          echo "FACTORY_STATE_ROOT=$RUNNER_TEMP/unified-factory-private" >> "$GITHUB_ENV"
+          docker pull node@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+          echo 'VHQ_CODING_IMAGE_DIGEST=sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a' >> "$GITHUB_ENV"
+      - name: Start checksum-pinned inference server without cloud credentials
+        timeout-minutes: 10
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/ollama"
+          curl -fLsS --retry 2 --max-time 300 https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' --exclude='lib/ollama/rocm*'
+          OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$RUNNER_TEMP/ollama-models" setsid "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/unified-ollama.pid"
+          for attempt in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version && break; sleep 1; done
+          curl -fsS http://127.0.0.1:11434/api/version
+          OLLAMA_HOST=127.0.0.1:11434 "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:7b
+      - name: Give the real manager one task and independently qualify its generated candidate
+        run: node vhq/delivery/run-manager.mjs generate
+        env:
+          FACTORY_BRIEF: >-
+            ${{ inputs.brief || 'Repair the existing task-list app: load saved tasks on initial page load and after adding, display titles safely as text, and reject request bodies exceeding 1024 bytes without breaking later requests. Preserve the existing API and independently verify the result before opening a review PR.' }}
+      - name: Stop owned model processes and verify candidate containers are gone
+        if: always()
+        shell: bash
+        run: |
+          if [ -f "$RUNNER_TEMP/unified-ollama.pid" ]; then
+            factory_model_pid=$(cat "$RUNNER_TEMP/unified-ollama.pid")
+            if [[ "$factory_model_pid" =~ ^[0-9]+$ ]]; then
+              kill -TERM -- "-$factory_model_pid" 2>/dev/null || true
+              for attempt in $(seq 1 20); do kill -0 "$factory_model_pid" 2>/dev/null || break; sleep 0.25; done
+              kill -KILL -- "-$factory_model_pid" 2>/dev/null || true
+            fi
+          fi
+          test -z "$(docker ps -aq --filter label=factory.runtime=project-v1)"
+      - name: Reconcile the same manager delivery step in a fresh trusted process
+        run: node vhq/delivery/run-manager.mjs deliver
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Retain only explicit sanitized receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-factory-sanitized-receipts
+          path: |
+            ${{ runner.temp }}/unified-factory-private/generate-result.json
+            ${{ runner.temp }}/unified-factory-private/deliver-result.json
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,63 @@
+name: VHQ agent work orders
+on:
+  push:
+    branches: ['dot/vhq-agent-ops']
+permissions:
+  contents: read
+jobs:
+  operate:
+    name: Real intake · ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ${{ fromJSON(contains(github.event.head_commit.message, '[build-only]') && '["build"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter"]' || '["review","react","flutter","build"]') }}
+    env:
+      MODE: ${{ matrix.mode }}
+      CHROME_BIN: /usr/bin/google-chrome
+      OLLAMA_NO_CLOUD: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify contracts, restart recovery and APIs
+        run: node --test vhq/*.test.mjs vhq/assurance/*.test.mjs vhq/frontend/*.test.mjs vhq/operations/*.test.mjs
+      - name: Install browser driver only
+        run: npm install --no-save --ignore-scripts --no-package-lock playwright-core@1.62.1
+      - name: Build React independent verifier
+        if: matrix.mode == 'react'
+        run: |
+          docker build -t vhq-ops-react:verified vhq/frontend/react
+          image=$(docker image inspect --format '{{.Id}}' vhq-ops-react:verified)
+          echo "VHQ_FRONTEND_REACT_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Build Flutter independent verifier
+        if: matrix.mode == 'flutter'
+        run: |
+          docker build -t vhq-ops-flutter:verified vhq/frontend/flutter
+          image=$(docker image inspect --format '{{.Id}}' vhq-ops-flutter:verified)
+          echo "VHQ_FRONTEND_FLUTTER_IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Prepare isolated build image
+        if: matrix.mode == 'build'
+        run: |
+          docker pull node:22-alpine
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' node:22-alpine)
+          echo "VHQ_CODING_IMAGE_DIGEST=${image#*@}" >> "$GITHUB_ENV"
+          echo 'VHQ_CODING_PILOT=1' >> "$GITHUB_ENV"
+      - name: Start approved local model
+        if: matrix.mode != 'review'
+        run: |
+          mkdir -p "$RUNNER_TEMP/ollama"
+          curl -fLsS --retry 2 --max-time 300 https://github.com/ollama/ollama/releases/download/v0.40.18/ollama-linux-amd64.tar.zst -o "$RUNNER_TEMP/ollama.tar.zst"
+          echo "b82649006cb5b54ed1237fa2d1a26a7f939a4fd03150033759acbff7ff315adf  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C "$RUNNER_TEMP/ollama" --exclude='lib/ollama/cuda*' --exclude='lib/ollama/vulkan*' --exclude='lib/ollama/rocm*'
+          OLLAMA_HOST=127.0.0.1:11434 OLLAMA_MODELS="$RUNNER_TEMP/ollama-models" "$RUNNER_TEMP/ollama/bin/ollama" serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version && break; sleep 1; done
+          curl -fsS http://127.0.0.1:11434/api/version
+          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:7b
+      - name: Submit from browser and verify actual work order
+        run: node vhq/operations/browser-live.mjs "$MODE"
