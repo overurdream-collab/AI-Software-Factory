@@ -7,6 +7,7 @@ import {openTestIntake} from './test-intake-runtime.mjs';
 import {openAssurance} from './assurance/service.mjs';
 import {createFrontendAgent} from './frontend/agent.mjs';
 import {createCodingDispatch} from './assurance/coding-dispatch.mjs';
+import {createDeliveryCallback} from './delivery/bridge.mjs';
 import {openWorkOrders} from './operations/orders.mjs';
 import {createReadiness,createManagerPreflight} from './operations/readiness.mjs';
 import {openManager} from './manager/manager.mjs';
@@ -23,7 +24,8 @@ const postgres=backend==='postgres'?await openPostgresRuntime():null;
 const token=randomBytes(32).toString('hex');
 const registry=openRegistry(process.env.VHQ_DB||'vhq-local.sqlite');
 const repositoryPath=fileURLToPath(new URL('..',import.meta.url));
-const dispatch=process.env.VHQ_CODING_PILOT==='1'?createCodingDispatch({repositoryPath,imageDigest:process.env.VHQ_CODING_IMAGE_DIGEST}):null;
+const dispatch=process.env.VHQ_CODING_PILOT==='1'?createCodingDispatch({repositoryPath,imageDigest:process.env.VHQ_CODING_IMAGE_DIGEST,
+ sourceRevision:process.env.FACTORY_SOURCE_REVISION,baseBranch:process.env.FACTORY_BASE_BRANCH,evidenceRoot:process.env.FACTORY_EVIDENCE_ROOT}):null;
 const frontendImages={react:process.env.VHQ_FRONTEND_REACT_IMAGE,flutter:process.env.VHQ_FRONTEND_FLUTTER_IMAGE};
 const frontendProfiles=Object.keys(frontendImages).filter(k=>/^sha256:[a-f0-9]{64}$/.test(frontendImages[k]||''));
 const frontend=createFrontendAgent({images:frontendImages});
@@ -31,7 +33,8 @@ const assurance=openAssurance({repositoryPath,frontend,frontendProfiles,database
 const workOrders=openWorkOrders({databasePath:process.env.VHQ_ORDERS_DB||'vhq-orders.sqlite',assurance});
 const readiness=createReadiness({assurance,orders:workOrders,frontendImages,buildImage:process.env.VHQ_CODING_IMAGE_DIGEST});
 const managerPreflight=createManagerPreflight({assurance,frontendImages,buildImage:process.env.VHQ_CODING_IMAGE_DIGEST});
-const manager=openManager({orders:workOrders,assurance,preflight:managerPreflight,databasePath:process.env.VHQ_MANAGER_DB||'vhq-manager.sqlite',enabled:process.env.VHQ_MANAGER_LOCAL==='1'});
+const delivery=createDeliveryCallback({repositoryPath,token:process.env.FACTORY_GITHUB_DELIVERY_TOKEN,runId:process.env.GITHUB_RUN_ID});
+const manager=openManager({orders:workOrders,assurance,preflight:managerPreflight,delivery,databasePath:process.env.VHQ_MANAGER_DB||'vhq-manager.sqlite',enabled:process.env.VHQ_MANAGER_LOCAL==='1'});
 const observations={'deepseek-v4.1-flash-free':'quota-reported'};
 let probing=false;
 async function probeModel(modelID){

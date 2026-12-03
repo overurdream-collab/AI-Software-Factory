@@ -27,7 +27,7 @@ function evidence(){
   patchSha256:artifact.patchSha256,tests:{total:7,passed:7,failed:0,skipped:0,todo:0}};
  const state={tasks:[{id:taskId,attemptId,state:'accepted'}],attempts:[{taskId,attemptId,phase:'review',
   owner:'app-independent-F',state:'passed',artifactSha256,evidence:JSON.stringify(assertion)}]};
- return {context,state,imageDigest};
+ return {context,state,imageDigest,revision,baseBranch:'dot/app-factory-pilot'};
 }
 test('no explicit local pins cannot execute', async ()=>{
  const r=await createCodingDispatch()();
@@ -38,7 +38,7 @@ test('unapproved origin is blocked before Docker or an inference request', async
  t.after(()=>rm(path,{recursive:true,force:true}));
  execFileSync('git',['init','-q'],{cwd:path});
  execFileSync('git',['config','remote.origin.url','https://example.invalid/unapproved.git'],{cwd:path});
- const r=await createCodingDispatch({repositoryPath:path,imageDigest})();
+ const r=await createCodingDispatch({repositoryPath:path,imageDigest,sourceRevision:revision,baseBranch:'coord/test',evidenceRoot:join(path,'evidence')})();
  assert.equal(r.reason,'wrong-repository');
 });
 test('clean bounded result includes no patch or remote delivery claim',()=>{
@@ -78,4 +78,19 @@ test('pinned source can be materialized when reachable only from a remote-tracki
  const {materializeLocalRevision}=await import('./coding-dispatch.mjs');
  await materializeLocalRevision({git,root,local,checkout,revision:pin});
  assert.equal((await git(checkout,['show','HEAD:src.txt'])).output,'approved\n');
+});
+
+test('current source and task intent are bound together; historical success cannot attest a new request',()=>{
+ const x=evidence(),current='c'.repeat(40),digest='d'.repeat(64);
+ const nextId='app-live-'+current.slice(0,12)+'-'+digest.slice(0,16);
+ x.revision=current;x.baseBranch='coord/unified';x.intentDigest=digest;
+ x.context.sourceRevision=current;x.context.baseBranch=x.baseBranch;x.context.intentDigest=digest;
+ x.context.spec.id=nextId;x.context.spec.baseCommit=current;
+ x.context.artifact.taskId=nextId;x.context.artifact.baseCommit=current;
+ const artifactSha256=sha(JSON.stringify(x.context.artifact));x.context.artifactSha256=artifactSha256;
+ x.state.tasks[0].id=nextId;x.state.attempts[0].taskId=nextId;x.state.attempts[0].artifactSha256=artifactSha256;
+ const a=JSON.parse(x.state.attempts[0].evidence);a.taskId=nextId;a.baseCommit=current;x.state.attempts[0].evidence=JSON.stringify(a);
+ assert.equal(validateCodingEvidence(x).taskId,nextId);
+ assert.equal(validateCodingEvidence({...x,intentDigest:'e'.repeat(64)}),null);
+ assert.equal(validateCodingEvidence({...x,revision}),null);
 });

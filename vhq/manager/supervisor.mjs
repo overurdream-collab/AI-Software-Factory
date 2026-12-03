@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {CODING_PILOT_REVISION} from '../assurance/coding-dispatch.mjs';
+import {createWorkIntent} from '../operations/intent.mjs';
 import {scanManagerArtifacts} from '../assurance/security-agent.mjs';
 import {selectManagerProfile} from './profiles.mjs';
 
@@ -25,16 +25,23 @@ export function verifyWorkerArtifact({order,job,artifact,task,contract}){
  const sha256=sha(artifact.contents),r=job.result,kind=contract.profile??'build',expected=proofFields[kind];
  if(!expected||artifact.filename!==expected.filename)return null;
  if(kind==='build'){
-  if(r.agent!=='coding'||r.runtime!=='docker'||r.testsPassed!==expected.tests||r.revision!==CODING_PILOT_REVISION||
+  if(r.agent!=='coding'||r.runtime!=='docker'||r.testsPassed!==expected.tests||!gitSha.test(r.revision??'')||r.independentAccepted!==true||
     !gitSha.test(r.candidateTree??'')||!digest64.test(r.artifactSha256??'')||r.patchSha256!==sha256||r.published!==false)return null;
-  return {workerJobId:job.id,orderId:order.id,filename:artifact.filename,sha256,suite:expected.suite,tests:expected.tests,worker:'B',independent:'F',candidateTree:r.candidateTree,baseRevision:r.revision,method:'local-download'};
+  const f=r.acceptance,t=f?.tests;
+  if(f?.kind!=='acceptance'||f.passed!==true||f.verifierId!=='app-independent-F'||f.runtime!=='docker'||
+     f.repository!=='overurdream-collab/AI-Software-Factory'||f.baseCommit!==r.revision||f.candidateTree!==r.candidateTree||
+     f.patchSha256!==r.patchSha256||f.taskId!==r.taskId||t?.total!==7||t.passed!==7||t.failed!==0||t.skipped!==0||t.todo!==0)return null;
+  const browser=r.browserAcceptance,bt=browser?.tests;
+  if(browser?.version!==1||browser.passed!==true||browser.verifierId!=='app-browser-F'||browser.testedTree!==r.candidateTree||
+     browser.patchSha256!==r.patchSha256||bt?.total!==4||bt.passed!==4||bt.failed!==0||bt.skipped!==0)return null;
+  return {workerJobId:job.id,orderId:order.id,filename:artifact.filename,sha256,suite:expected.suite,tests:expected.tests,worker:'B',independent:'F',candidateTree:r.candidateTree,baseRevision:r.revision,method:'local-download',checkpointPath:r.checkpointPath,intentDigest:r.intentDigest??null,independentAccepted:r.independentAccepted,browserAcceptance:r.browserAcceptance,evidence:{checkpointPath:r.checkpointPath,artifactSha256:r.artifactSha256,candidateTree:r.candidateTree,baseCommit:r.baseCommit,taskId:r.taskId,independentAccepted:true,browserAcceptance:r.browserAcceptance,intentDigest:r.intentDigest},acceptance:r.acceptance,artifactSha256:r.artifactSha256,taskId:r.taskId,baseCommit:r.baseCommit};
  }
  const e=r.evidence;
  if(r.agent!=='frontend'||r.profile!==kind||e?.status!=='pass'||e.profile!==kind||e.plan!==expected.suite||
     e.runtime!=='docker-offline'||e.tests!==expected.tests||e.sourceDigest!==sha256||!/^sha256:[0-9a-f]{64}$/.test(e.imageId??''))return null;
  return {workerJobId:job.id,orderId:order.id,filename:artifact.filename,sha256,suite:expected.suite,tests:expected.tests,worker:'G',independent:'F',imageId:e.imageId,method:'local-download'};
 }
-export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selectManagerProfile,now=Date.now,maxMs=40*60*1000}){
+export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selectManagerProfile,now=Date.now,maxMs=40*60*1000,delivery=null}){
  db.exec(`CREATE TABLE IF NOT EXISTS manager_runs(
   order_id TEXT PRIMARY KEY, profile_id TEXT NOT NULL, scope_digest TEXT NOT NULL, started_ms INTEGER NOT NULL, receipt TEXT
  );
@@ -51,6 +58,7 @@ export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selec
  const events=db.prepare('SELECT step_id AS stepId,state,at,reason FROM manager_events WHERE order_id=? ORDER BY seq DESC LIMIT 50');
  const run=db.prepare('SELECT * FROM manager_runs WHERE order_id=?');
  let timer,closed=false,busy=false;
+ const deliveries=new Set();
  const tx=f=>{db.exec('BEGIN IMMEDIATE');try{const x=f();db.exec('COMMIT');return x;}catch(e){db.exec('ROLLBACK');throw e;}};
  const active=db.prepare("SELECT r.* FROM manager_runs r JOIN manager_orders o ON o.id=r.order_id WHERE o.state='supervising' ORDER BY o.rowid LIMIT 4");
  const auditEvent=(id,step,state,reason=null)=>audit.run(id,step,state,time(),reason);
@@ -91,13 +99,21 @@ export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selec
   }
   return [...found.values()];
  }
+ function intentFor(row,profile){
+  const parent=db.prepare('SELECT brief,plan FROM manager_orders WHERE id=?').get(row.order_id);
+  const job=parse(parent?.plan)?.jobs?.find(j=>j.id===row.step_id);
+  if(!parent||!job)throw Error('manager-intent-missing');
+  return createWorkIntent({parentOrderId:row.order_id,profile:profile.id,task:row.task,brief:parent.brief,objective:job.objective,acceptance:job.acceptance});
+ }
  function check(row,profile){
   const contract=profile.tasks[row.task];
   if(contract?.kind!=='coding')return null;
   const order=orders.get(row.child_id);
   if(!order?.jobId)return null;
   const job=assurance.getJob(order.jobId),artifact=assurance.artifact(order.jobId);
-  return verifyWorkerArtifact({order,job,artifact,task:row.task,contract});
+  const proof=verifyWorkerArtifact({order,job,artifact,task:row.task,contract});
+  if(contract.profile===null&&proof&&proof.intentDigest!==intentFor(row,profile).digest)return null;
+  return proof;
  }
  function advance(r){
   const profile=lookup(r.profile_id);
@@ -115,6 +131,11 @@ export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selec
   for(const row of rows){
    const contract=profile.tasks[row.task];
    if(!contract||row.role!==contract.role)return tx(()=>{transition(row,'blocked',{reason:'unauthorized-step'});finish(r,'blocked','unauthorized-step');});
+   if(row.state==='delivery-running'){
+    // No replay after a process restart: remote delivery must first reconcile its own durable checkpoint.
+    if(!deliveries.has(row.child_id))return tx(()=>transition(row,'blocked',{reason:'delivery-reconcile-required'}));
+    continue;
+   }
    if(row.state==='waiting'){
     const work=orders.get(row.child_id);
     if(!work||work.task!==row.task)return tx(()=>transition(row,'blocked',{reason:'work-order-missing-or-mismatched'}));
@@ -124,7 +145,7 @@ export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selec
    }
    if(row.state==='intent'){
     // After a crash submit uses the exact same stable ID, never a fresh attempt.
-    const submitted=orders.submit(row.child_id,row.task);
+    const submitted=orders.submit(row.child_id,row.task,intentFor(row,profile));
     if(submitted?.error==='capacity')return;
     if(submitted?.error||submitted?.order?.id!==row.child_id||submitted?.order?.task!==row.task)return tx(()=>transition(row,'blocked',{reason:'work-order-rejected'}));
     return tx(()=>transition(row,'waiting'));
@@ -153,6 +174,29 @@ export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selec
     if(!verified||verified.method!=='independent-artifact-review'||verified.artifacts?.length!==proofs.length||
        proofs.some(x=>!verified.artifacts.some(y=>y.workerJobId===x.workerJobId&&y.sha256===x.sha256)))
       return tx(()=>transition(row,'blocked',{reason:'independent-handoff-gate-missing'}));
+    if(row.task==='handoff-github'){
+     const receipt={orderId:r.order_id,profile:r.profile_id,method:'github-pull-request',artifacts:proofs,merged:false,published:false};
+     if(typeof delivery!=='function')return tx(()=>{transition(row,'blocked',{proof:{...receipt,status:'accepted-awaiting-delivery'},reason:'accepted-awaiting-delivery'});finish(r,'blocked','accepted-awaiting-delivery',{...receipt,status:'accepted-awaiting-delivery'});});
+     tx(()=>transition(row,'delivery-running'));
+     deliveries.add(row.child_id);
+     Promise.resolve().then(()=>delivery({orderId:r.order_id,artifacts:proofs})).then(result=>{
+      if(closed)return;
+      const live=select.all(r.order_id).find(s=>s.step_id===row.step_id);
+      if(live?.state!=='delivery-running')return;
+      const target=proofs[0],d=result?.delivery;
+      const same=proofs.length===1&&result?.orderId===r.order_id&&result.repository==='overurdream-collab/AI-Software-Factory'&&
+       result.baseCommit===target.baseCommit&&result.candidateTree===target.candidateTree&&result.artifactSha256===target.artifactSha256&&result.independentAccepted===true&&result.merged===false;
+      if(result?.status==='delivered'){
+       if(!same||result.published!==true||d?.state!=='delivered'||!gitSha.test(d.commitSha??'')||d.checkedCommit!==d.commitSha||
+          !Number.isSafeInteger(d.prNumber)||d.prNumber<1||d.prUrl!=='https://github.com/overurdream-collab/AI-Software-Factory/pull/'+d.prNumber)
+        return tx(()=>transition(live,'blocked',{reason:'delivery-proof-mismatch'}));
+       return tx(()=>transition(live,'passed',{proof:{...receipt,...result}}));
+      }
+      if(!same||result?.status!=='accepted-awaiting-delivery')return tx(()=>transition(live,'blocked',{reason:'delivery-proof-mismatch'}));
+      tx(()=>{transition(live,'blocked',{proof:{...receipt,...result,status:'accepted-awaiting-delivery'},reason:'accepted-awaiting-delivery'});finish(r,'blocked','accepted-awaiting-delivery',{...receipt,...result,status:'accepted-awaiting-delivery'});});
+     },()=>{if(!closed){const live=select.all(r.order_id).find(s=>s.step_id===row.step_id);if(live?.state==='delivery-running')tx(()=>transition(live,'blocked',{reason:'delivery-reconcile-required'}));}}).finally(()=>deliveries.delete(row.child_id));
+     return;
+    }
     return tx(()=>transition(row,'passed',{proof:{orderId:r.order_id,profile:r.profile_id,method:'local-download',artifacts:proofs,security:'static-supported-patterns-only',merged:false,published:false}}));
    }
    return tx(()=>transition(row,'blocked',{reason:'unsupported-worker-kind'}));
@@ -164,5 +208,13 @@ export function createSupervisor({db,orders,assurance,autoTick=true,lookup=selec
  }
  if(autoTick){timer=setInterval(()=>{try{tick();}catch{/* retry read-only observation at next tick; stable intent is durable */}},950);timer.unref();}
  function view(id){const r=run.get(id);return !r?null:{profile:r.profile_id,receipt:parse(r.receipt),steps:select.all(id).map(x=>({id:x.step_id,task:x.task,role:x.role,after:parse(x.after_ids),state:x.state,orderId:x.child_id,reason:x.reason,proof:parse(x.proof)})),events:events.all(id).reverse()};}
- return {begin,tick,view,close(){closed=true;clearInterval(timer);}};
+ function reconcileDelivery(id){
+  const manager=db.prepare('SELECT state FROM manager_orders WHERE id=?').get(id),r=run.get(id);
+  if(!r||manager?.state!=='blocked'||typeof delivery!=='function')return {error:'delivery-reconcile-unavailable'};
+  const row=select.all(id).find(s=>s.task==='handoff-github'&&s.state==='blocked'&&['accepted-awaiting-delivery','delivery-reconcile-required'].includes(s.reason));
+  if(!row||select.all(id).some(s=>s.step_id!==row.step_id&&s.state!=='passed'))return {error:'delivery-reconcile-unavailable'};
+  tx(()=>{transition(row,'pending');db.prepare("UPDATE manager_orders SET state='supervising',reason=NULL,finished_at=NULL WHERE id=? AND state='blocked'").run(id);db.prepare('UPDATE manager_runs SET receipt=NULL,started_ms=? WHERE order_id=?').run(now(),id);auditEvent(id,row.step_id,'delivery-reconcile-requested');});
+  return {reconciling:true};
+ }
+ return {begin,tick,view,reconcileDelivery,close(){closed=true;clearInterval(timer);}};
 }

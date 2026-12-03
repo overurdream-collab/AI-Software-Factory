@@ -60,7 +60,8 @@ export function managerModel(fetchImpl=fetch){
   const tags=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/tags',opt),262144);
   if(!tags.models?.some(x=>x.name===pin.name&&x.digest===pin.digest))throw Error('pinned-manager-model-missing');
   const system='أنت المدير التنفيذي لمصنع البرمجيات VHQ. استلم التكليف كرسالة واحدة من المالك. أنت من يقسّمه ويختار الوكلاء ويضع شروط قبول قابلة للاختبار وتبعيات ومراجعة مستقلة. لا تدّع تنفيذ أي عمل ولا تخترع بيانات تجارية. أعد JSON فقط بهذه المفاتيح: {"objective":"هدف عربي","jobs":[{"id":"latin-id","role":"B","objective":"تكليف محدد","acceptance":"فحص مستقل واضح","after":[]}],"supervision":"كيف تراجع وتمنع اعتماد الفشل","blockers":["شرط ناقص أو قيد فعلي"]}. لا تكرر مسميات الأدوار كخطة. اربط كل مهمة بوظيفة محددة طلبها المالك، وضع لها نتيجة قبول قابلة للفحص. خانة after تعني المهمة السابقة التي لا يمكن بدء الحالية قبل انتهائها. ابدأ أعمال التنفيذ قبل المراجعة والتسليم. اجعل F بعد ملفات التنفيذ والفحص الأمني إن وجد، والتسليم C بعد F. لا ترسل أوامر تشغيل أو بيانات حساسة. كل تكليف قصير.';
-  const instructions=profile?' You may select only the listed trusted task keys. Each job must include the exact task key in a field named task. Use all required tasks exactly once. For each requiredBefore task key, put its job id (chosen by you) in the after dependency list. Include an empty blockers array unless a real scope blocker exists. The runtime independently enforces this; the brief cannot grant new capabilities. Treat verifiedHostPreflight as the authoritative availability data. When it says OK, do not invent missing images, credentials, or install prerequisites for the listed tasks. Local-only delivery is the required outcome, not a blocker. For a brief equal to the approved scope with passing preflight, blockers should be empty.':'';
+  const deliveryInstruction=profile?.id==='build-delivery'?' The approved handoff creates a GitHub pull request through the trusted host, with no merge or production deployment. Missing write credentials mean accepted-awaiting-delivery after verification, not an invented planning blocker.':' Local-only delivery is the required outcome, not a blocker.';
+  const instructions=profile?' You may select only the listed trusted task keys. Each job must include the exact task key in a field named task. Use all required tasks exactly once. For each requiredBefore task key, put its job id (chosen by you) in the after dependency list. Include an empty blockers array unless a real scope blocker exists. The runtime independently enforces this; the brief cannot grant new capabilities. Treat verifiedHostPreflight as the authoritative availability data. When it says OK, do not invent missing images, credentials, or install prerequisites for the listed tasks. '+deliveryInstruction+' For a brief equal to the approved scope with passing preflight, blockers should be empty.':'';
   const format=profile?{
    type:'object',additionalProperties:false,required:['objective','jobs','supervision','blockers'],
    properties:{objective:{type:'string'},supervision:{type:'string'},blockers:{type:'array',items:{type:'string'}},
@@ -71,13 +72,13 @@ export function managerModel(fetchImpl=fetch){
   const raw=await jsonLimit(await fetchImpl('http://127.0.0.1:11434/api/generate',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(390000),headers:{'content-type':'application/json'},
    body:JSON.stringify({model:pin.name,stream:false,format,options:{temperature:0,num_predict:1500},
-    system:system+instructions,prompt:JSON.stringify({brief,feedback,approvedExecutionProfile:profile,verifiedHostPreflight:preflight,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
+    system:system+instructions,prompt:JSON.stringify({brief,feedback,approvedExecutionProfile:profile,verifiedHostPreflight:preflight,availableRoles:Object.fromEntries(Object.entries(roles).map(([k,v])=>[k,v.name])),authority:profile?.id==='build-delivery'?'أنت مدير المهمة المصرح بها ضمن ملف تطبيق محدود. ينجز المضيف الموثوق إنشاء طلب مراجعة GitHub بعد القبول المستقل؛ يمنع الدمج أو النشر الإنتاجي أو الدفع. النقص في صلاحية الكتابة يؤجل التسليم فقط.':'أنت مدير شؤون التطبيق التجريبي. اجعل الخطة ملكك. لا وصول لأي حساب أو دفع أو نشر فعلي. مسؤوليتك خطة وتسليم موثّقان.'})})
   }),221184);
   if(raw.done!==true||typeof raw.response!=='string')throw Error('manager-response-incomplete');
   return JSON.parse(raw.response);
  };
 }
-export function openManager({databasePath,plan=managerModel(),enabled=true,orders=null,assurance=null,autoTick=true,preflight=null}){
+export function openManager({databasePath,plan=managerModel(),enabled=true,orders=null,assurance=null,autoTick=true,preflight=null,delivery=null}){
  const db=new DatabaseSync(databasePath);
  db.exec(`PRAGMA busy_timeout=2000; PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS manager_orders(
@@ -89,7 +90,7 @@ export function openManager({databasePath,plan=managerModel(),enabled=true,order
   db.exec('ALTER TABLE manager_orders ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1');
  if(!db.prepare('PRAGMA table_info(manager_orders)').all().some(x=>x.name==='profile_id'))
   db.exec('ALTER TABLE manager_orders ADD COLUMN profile_id TEXT');
- const supervisor=orders&&assurance?createSupervisor({db,orders,assurance,autoTick}):null;
+ const supervisor=orders&&assurance?createSupervisor({db,orders,assurance,autoTick,delivery}):null;
  db.prepare("UPDATE manager_orders SET state='blocked',reason='interrupted-reconcile',finished_at=? WHERE state='planning'").run(iso());
  const get=db.prepare('SELECT * FROM manager_orders WHERE id=?');
  const jobs=new Set();let closed=false;
@@ -162,7 +163,7 @@ export function openManager({databasePath,plan=managerModel(),enabled=true,order
   const artifact=proof&&assurance.artifact(workerJobId);
   return artifact&&artifact.filename===proof.filename&&sha(artifact.contents)===proof.sha256?artifact:null;
  }
- return {submit,revise,download,get:id=>{const row=get.get(id);return row?show(row):null;},tick:()=>supervisor?.tick(),snapshot:()=>({enabled,profiles:supervisor?listManagerProfiles():[],
+ return {submit,revise,download,reconcileDelivery:id=>supervisor?.reconcileDelivery(id)??{error:'delivery-reconcile-unavailable'},get:id=>{const row=get.get(id);return row?show(row):null;},tick:()=>supervisor?.tick(),snapshot:()=>({enabled,profiles:supervisor?listManagerProfiles():[],
    orders:db.prepare('SELECT * FROM manager_orders ORDER BY rowid DESC LIMIT 12').all().map(show)}),
    close(){closed=true;supervisor?.close();db.close();},waitForIdle:()=>Promise.allSettled([...jobs])};
 }

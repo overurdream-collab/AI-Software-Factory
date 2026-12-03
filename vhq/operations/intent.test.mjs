@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createWorkIntent,validateWorkIntent} from './intent.mjs';
+import {openWorkOrders} from './orders.mjs';
+import {openAssurance} from '../assurance/service.mjs';
+const intent=(brief='Original owner task')=>createWorkIntent({parentOrderId:randomUUID(),profile:'build-delivery',task:'build-pilot',brief,objective:'Repair the bounded task app',acceptance:'Independent API and browser tests'});
+test('task envelope rejects extra capabilities, mutation, wrong task, and oversized brief',()=>{
+ const x=intent();assert.deepEqual(validateWorkIntent(x,'build-pilot'),x);
+ assert.equal(validateWorkIntent({...x,command:'shell'}),null);
+ assert.equal(validateWorkIntent({...x,brief:'Different task'}),null);
+ assert.equal(validateWorkIntent(x,'react-component'),null);
+ assert.throws(()=>intent('x'.repeat(12001)),/invalid-work-intent/);
+});
+test('owner brief survives durable order restart and reaches the actual dispatcher with the same digest',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'intent-order-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const seen=[],assurance=openAssurance({databasePath:join(root,'assurance.sqlite'),repositoryPath:'.',dispatch:async x=>{seen.push(x);return {agent:'coding',status:'blocked'};}});
+ t.after(()=>assurance.close());
+ const id=randomUUID(),x=intent(),databasePath=join(root,'orders.sqlite');
+ let orders=openWorkOrders({databasePath,assurance,autoTick:false});
+ assert.equal(orders.submit(id,'build-pilot',x).order.intentDigest,x.digest);
+ orders.close();orders=openWorkOrders({databasePath,assurance,autoTick:false});t.after(()=>orders.close());
+ assert.equal(orders.submit(id,'build-pilot',x).duplicate,true);
+ assert.equal(orders.submit(id,'build-pilot',intent()).error,'id-conflict');
+ orders.tick();await assurance.waitForIdle();orders.tick();
+ assert.deepEqual(seen,[x]);
+ assert.equal(orders.get(id).state,'blocked');
+ assert.equal(assurance.snapshot().jobs[0].intentDigest,x.digest);
+ assert.equal(JSON.stringify(assurance.snapshot()).includes(x.brief),false);
+ assert.equal(JSON.stringify(orders.snapshot()).includes(x.brief),false);
+});
+test('service rejects cross-profile task intent before an executor starts',t=>{
+ let calls=0;const assurance=openAssurance({databasePath:':memory:',repositoryPath:'.',frontendProfiles:['react'],frontend:async()=>{calls++;},dispatch:async()=>{calls++;}});t.after(()=>assurance.close());
+ assert.equal(assurance.start('coding','react',intent()).error,'invalid-intent');
+ assert.equal(assurance.start('review',null,intent()).error,'invalid-intent');
+ assert.equal(calls,0);
+});

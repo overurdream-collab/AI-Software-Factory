@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {claim,submit,review} from '../src/leases.mjs';
+import {enqueueSpec} from '../src/attempt-store.mjs';
+const repo='overurdream-collab/AI-Software-Factory';
+test('expired worker cannot replace recovered artifact or approve its own output',()=>{
+ const s={tasks:[]};
+ for(const id of ['clamp','sum']) enqueueSpec(s,{version:1,id,role:'dev',goal:'repair '+id,deps:[],repository:repo,baseCommit:'a'.repeat(40),allowedPaths:['fixture.mjs'],testPlanId:'p3-'+id,limits:{maxAttempts:2,maxReviewAttempts:2,deadlineMs:100,maxPatchBytes:1024}});
+ const old=claim(s,'dev','worker-one',100,10);
+ const survivor=claim(s,'dev','worker-two',101,100);
+ assert.notEqual(old.id,survivor.id);
+ const recovered=claim(s,'dev','replacement',111,100);
+ assert.equal(recovered.id,old.id);
+ assert.notEqual(recovered.attemptId,old.attemptId);
+ submit(s,survivor.id,survivor.token,'survivor artifact',112);
+ submit(s,recovered.id,recovered.token,'recovered artifact',113);
+ assert.throws(()=>submit(s,old.id,old.token,'forged artifact',114),/invalid or expired lease/);
+ assert.equal(s.tasks.find(t=>t.id===old.id).artifact,'recovered artifact');
+ assert.equal(s.attempts.find(a=>a.attemptId===old.attemptId).state,'expired');
+ const journal=s.attempts.find(a=>a.attemptId===recovered.attemptId);
+ assert.equal(journal.state,'submitted');
+ assert.equal(journal.artifactSha256,createHash('sha256').update('recovered artifact').digest('hex'));
+ assert.throws(()=>review(s,recovered.id,'replacement',true,'self approval'),/independent evidence required/);
+ assert.equal(s.tasks.find(t=>t.id===old.id).state,'review');
+});

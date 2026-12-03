@@ -1,5 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import {taskCatalog,ownTask,contractVersion} from './contracts.mjs';
+import {validateWorkIntent} from './intent.mjs';
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const publicReasons={
@@ -26,6 +27,7 @@ export function openWorkOrders({databasePath,assurance,autoTick=true}){
  seq INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL,
  state TEXT NOT NULL, at TEXT NOT NULL, reason TEXT
  );`);
+ if(!db.prepare('PRAGMA table_info(work_orders)').all().some(c=>c.name==='intent'))db.exec('ALTER TABLE work_orders ADD COLUMN intent TEXT');
  const one=db.prepare('SELECT * FROM work_orders WHERE id=?');
  const events=db.prepare('SELECT state,at,reason FROM work_events WHERE order_id=? ORDER BY seq DESC LIMIT 12');
  const event=db.prepare('INSERT INTO work_events(order_id,state,at,reason) VALUES (?,?,?,?)');
@@ -45,7 +47,7 @@ export function openWorkOrders({databasePath,assurance,autoTick=true}){
   if(row.job_id){try{job=assurance.getJob(row.job_id);}catch{}}
   const execution=job?.result;
   return {id:row.id,task:row.task,title:task?.title??'مسار غير معتمد',role:task?.role??'—',version:row.version,state:row.state,
-   at:row.created,updated:row.updated,reason:reasonText(row.reason),jobId:row.job_id,
+   at:row.created,updated:row.updated,intentDigest:row.intent?JSON.parse(row.intent).digest:null,reason:reasonText(row.reason),jobId:row.job_id,
    evidence:execution?{qa:execution.qa?.status??null,security:execution.security?.status??null,
     verdict:execution.release?.status??execution.status??null,artifactAvailable:execution.artifactAvailable===true,
     summary:execution.release?.summary??execution.summary??null}:null,
@@ -77,7 +79,7 @@ export function openWorkOrders({databasePath,assurance,autoTick=true}){
    const task=ownTask(claimed.task);
    if(!task||claimed.version!==contractVersion)return tx(()=>move(claimed,'blocked',{reason:'runner-unconfigured'}));
    let handed;
-   try{handed=assurance.start(task.kind,task.profile);}catch{return tx(()=>move(claimed,'blocked',{reason:'handoff-uncertain'}));}
+   try{handed=assurance.start(task.kind,task.profile,claimed.intent?JSON.parse(claimed.intent):null);}catch{return tx(()=>move(claimed,'blocked',{reason:'handoff-uncertain'}));}
    tx(()=>{
     if(handed?.error==='already-running')return move(claimed,'queued');
     if(handed?.error)return move(claimed,'blocked',{reason:'runner-unconfigured'});
@@ -86,14 +88,16 @@ export function openWorkOrders({databasePath,assurance,autoTick=true}){
    });
   }finally{ticking=false;}
  }
- function submit(id,key){
+ function submit(id,key,intent=null){
   if(!uuid.test(id??'')||!ownTask(key))return {error:'invalid-order'};
+  if(intent!==null&&!validateWorkIntent(intent,key))return {error:'invalid-intent'};
+  const serialized=intent===null?null:JSON.stringify(validateWorkIntent(intent,key));
   const out=tx(()=>{
    const old=one.get(id);
-   if(old)return old.task===key?{order:view(old),duplicate:true}:{error:'id-conflict'};
+   if(old)return old.task===key&&(old.intent??null)===serialized?{order:view(old),duplicate:true}:{error:'id-conflict'};
    if(db.prepare("SELECT count(*) AS n FROM work_orders WHERE state IN ('queued','dispatching','running')").get().n>=16)return {error:'capacity'};
    const at=stamp();
-   db.prepare("INSERT INTO work_orders(id,task,version,state,created,updated) VALUES (?,?,?,'queued',?,?)").run(id,key,contractVersion,at,at);
+   db.prepare("INSERT INTO work_orders(id,task,version,state,created,updated,intent) VALUES (?,?,?,'queued',?,?,?)").run(id,key,contractVersion,at,at,serialized);
    event.run(id,'queued',at,null);
    return {order:view(one.get(id)),duplicate:false};
   });

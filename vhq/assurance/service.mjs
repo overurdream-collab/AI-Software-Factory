@@ -2,6 +2,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {runSecurityAgent} from './security-agent.mjs';
 import {evaluateRelease} from './release-agent.mjs';
+import {validateWorkIntent} from '../operations/intent.mjs';
 
 export const PILOT=Object.freeze({
  repository:'overurdream-collab/AI-Software-Factory',
@@ -56,23 +57,28 @@ export function openAssurance({repositoryPath,databasePath,dispatch,frontend=nul
  );
  CREATE UNIQUE INDEX IF NOT EXISTS assurance_running ON assurance_jobs(kind) WHERE state='running';`);
  if(!db.prepare('PRAGMA table_info(assurance_jobs)').all().some(c=>c.name==='profile'))db.exec('ALTER TABLE assurance_jobs ADD COLUMN profile TEXT');
+ if(!db.prepare('PRAGMA table_info(assurance_jobs)').all().some(c=>c.name==='intent'))db.exec('ALTER TABLE assurance_jobs ADD COLUMN intent TEXT');
  db.prepare("UPDATE assurance_jobs SET state='blocked',finished=?,result=? WHERE state='running'").run(utc(),JSON.stringify({reason:'انقطع تشغيل اللوحة قبل تسجيل النتيجة. أعد التحقق يدوياً.'}));
  const select=db.prepare('SELECT * FROM assurance_jobs ORDER BY rowid DESC LIMIT 24');
- const finish=db.prepare('UPDATE assurance_jobs SET state=?,finished=?,result=? WHERE id=? AND state=\'running\'');
+ const finish=db.prepare('UPDATE assurance_jobs SET state=?,finished=?,result=?,revision=COALESCE(?,revision) WHERE id=? AND state=\'running\'');
  const pending=new Set();
  let closed=false;
  function getJob(id){
   const row=db.prepare('SELECT * FROM assurance_jobs WHERE id=?').get(id);
   if(!row)return null;
-  if(!row.result)return {...row,result:null};
+  const {intent:privateIntent,...publicRow}=row;
+  const intentDigest=privateIntent?JSON.parse(privateIntent).digest:null;
+  if(!row.result)return {...publicRow,intentDigest,result:null};
   const {patch,...result}=JSON.parse(row.result);
-  return {...row,result:{...result,artifactAvailable:typeof patch==='string'}};
+  return {...publicRow,intentDigest,result:{...result,artifactAvailable:typeof patch==='string'}};
  }
  function snapshot(){
   return {repository:pilot.repository,revision:pilot.revision,scope:'pilot-only',codingConfigured:typeof dispatch==='function',frontendProfiles,jobs:select.all().map(x=>{
-   if(!x.result)return {...x,result:null};
+   const {intent:privateIntent,...publicRow}=x;
+   const intentDigest=privateIntent?JSON.parse(privateIntent).digest:null;
+   if(!x.result)return {...publicRow,intentDigest,result:null};
    const {patch,...result}=JSON.parse(x.result);
-   return {...x,result:{...result,artifactAvailable:typeof patch==='string'}};
+   return {...publicRow,intentDigest,result:{...result,artifactAvailable:typeof patch==='string'}};
   })};
  }
  async function review(){
@@ -93,17 +99,18 @@ export function openAssurance({repositoryPath,databasePath,dispatch,frontend=nul
   const release=evaluateRelease({revision,requiredChecks:followUp?['independent-qa','pilot-requirements']:['independent-qa'],checks:followUp?[qa,followUp]:[qa],security});
   return {security,qa,release,production:{status:'blocked',summary:'هذا ملف قبول للتجربة فقط. النشر والإصدار الإنتاجي غير معتمدين.'}};
  }
- function start(kind,profile=null){
+ function start(kind,profile=null,intent=null){
+  if(intent!==null&&(!validateWorkIntent(intent)||kind!=='coding'||intent.task!==({react:'react-component',flutter:'flutter-component'}[profile]??'build-pilot')))return {error:'invalid-intent'};
   if(closed||!['review','coding'].includes(kind))return {error:'invalid-job'};
   if(profile!==null&&(kind!=='coding'||!['react','flutter'].includes(profile)||!frontendProfiles.includes(profile)||typeof frontend!=='function'))return {error:'frontend-unconfigured'};
   if(kind==='coding'&&profile===null&&typeof dispatch!=='function')return {error:'coding-unconfigured'};
   if(db.prepare("SELECT id FROM assurance_jobs WHERE kind=? AND state='running'").get(kind))return {error:'already-running'};
   const id=randomUUID(),created=utc();
-  db.prepare("INSERT INTO assurance_jobs(id,kind,revision,state,created,profile) VALUES (?,?,?,'running',?,?)").run(id,kind,pilot.revision,created,profile);
-  const job=Promise.resolve().then(kind==='review'?review:profile?()=>frontend(profile):dispatch).then(
-   result=>{if(!closed)finish.run(result?.status==='blocked'?'blocked':'complete',utc(),JSON.stringify(result??{reason:'لم تصل نتيجة.'}),id);},
-   ()=>{if(!closed)finish.run('blocked',utc(),JSON.stringify({reason:'تعذر إكمال المهمة؛ لا تعتمد نتيجة سابقة.'}),id);}
-  ).catch(()=>{if(!closed)finish.run('blocked',utc(),JSON.stringify({reason:'تعذر حفظ الدليل.'}),id);});
+  db.prepare("INSERT INTO assurance_jobs(id,kind,revision,state,created,profile,intent) VALUES (?,?,?,'running',?,?,?)").run(id,kind,pilot.revision,created,profile,intent===null?null:JSON.stringify(validateWorkIntent(intent)));
+  const job=Promise.resolve().then(kind==='review'?review:profile?()=>frontend(profile,intent):()=>dispatch(intent)).then(
+   result=>{if(!closed)finish.run(result?.status==='blocked'?'blocked':'complete',utc(),JSON.stringify(result??{reason:'لم تصل نتيجة.'}),/^[a-f0-9]{40}$/.test(result?.revision??'')?result.revision:null,id);},
+   ()=>{if(!closed)finish.run('blocked',utc(),JSON.stringify({reason:'تعذر إكمال المهمة؛ لا تعتمد نتيجة سابقة.'}),null,id);}
+  ).catch(()=>{if(!closed)finish.run('blocked',utc(),JSON.stringify({reason:'تعذر حفظ الدليل.'}),null,id);});
   pending.add(job);void job.finally(()=>pending.delete(job)).catch(()=>{});
   return {id,kind,profile,state:'running',created};
  }
