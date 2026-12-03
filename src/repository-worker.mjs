@@ -13,10 +13,14 @@ export async function repairRepository({spec,attemptId,repositoryPath,root,gener
  const {workspace,cleanup}=await createWorkspace({root,repositoryPath,baseCommit:spec.baseCommit,signal});
  try{
   const file=await sourceFile(workspace,path,signal);let source=await readFile(file,'utf8'),feedback='';
+  let failedCases=[];
   const run=async phase=>{
    signal.throwIfAborted();const result=await runProject({workspace,commands:structuredClone(commands),signal,limits:runnerLimits});signal.throwIfAborted();
    if(!Array.isArray(result?.commands)||result.commands.length!==commands.length||result.commands.some((c,i)=>JSON.stringify(c.argv)!==JSON.stringify(commands[i].argv)||c.cwd!==commands[i].cwd||!Number.isInteger(c.exitCode)))throw Error('incomplete runner evidence');
-   await onEvidence({phase,result});return result.commands.every(c=>c.exitCode===0);
+   if(Array.isArray(testPlan.feedbackByCase)&&result.commands.length===1){
+    failedCases=[...new Set([...String(result.commands[0].stdout??'').matchAll(/^not ok ([1-9][0-9]?) - /gm)].map(m=>Number(m[1])).filter(n=>n<=testPlan.feedbackByCase.length))];
+   }
+   await onEvidence({phase,result,...(failedCases.length?{failedCases}:{})});return result.commands.every(c=>c.exitCode===0);
   };
   if(await run('baseline'))throw Error('baseline did not reproduce failure');
   if(await git(workspace,['status','--porcelain'],signal))throw Error('runner changed baseline');
@@ -39,6 +43,7 @@ export async function repairRepository({spec,attemptId,repositoryPath,root,gener
    if((await git(workspace,['write-tree'],signal)).trim()!==candidateTree||await git(workspace,['diff','--name-only'],signal)||await git(workspace,['ls-files','--others','--exclude-standard'],signal))throw Error('runner changed candidate');
    if(passed)return JSON.stringify({version:2,kind:'repository-patch',taskId:spec.id,attemptId,repository:spec.repository,baseCommit:spec.baseCommit,patch,patchSha256:sha(patch),candidateTree,changedPaths:changed});
    source=candidate;feedback='\nPrevious candidate failed the operator test plan. Repair the failure without changing tests.';
+   if(failedCases.length) feedback+=' Address these requirements: '+failedCases.map(n=>testPlan.feedbackByCase[n-1]).join('; ')+'.';
   }
   throw Error('repair attempts exhausted');
  }finally{await cleanup();}
@@ -71,10 +76,10 @@ export async function executeLiveRepository({spec,attemptId,leaseToken,owner,sto
  };
  await persist({phase:'started',model:providerConfig?.model??'qwen3:8b',imageDigest});
  try{
-  const artifact=await repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,onEvidence:async({phase,result})=>{
+  const artifact=await repairRepository({spec,attemptId,repositoryPath,root,generate,runProject,testPlan,runnerLimits,signal,onEvidence:async({phase,result,failedCases})=>{
    // Candidate-controlled stdout/stderr may contain secrets or forged test counts.
    // Persist only fingerprints and command outcomes; F owns independent raw evidence.
-   await persist({phase,runtime:result.runtime,imageDigest:result.imageDigest,commands:result.commands.map(c=>({argv:c.argv,cwd:c.cwd,exitCode:c.exitCode,stdoutSha256:sha(c.stdout??''),stderrSha256:sha(c.stderr??'')}))});
+   await persist({phase,...(failedCases?{failedCases}:{}),runtime:result.runtime,imageDigest:result.imageDigest,commands:result.commands.map(c=>({argv:c.argv,cwd:c.cwd,exitCode:c.exitCode,stdoutSha256:sha(c.stdout??''),stderrSha256:sha(c.stderr??'')}))});
   }});
   const p=JSON.parse(artifact);
   await persist({phase:'candidate-ready',artifact,patchSha256:p.patchSha256,candidateTree:p.candidateTree});

@@ -20,13 +20,13 @@ const repositoryPath = resolve('.');
 const stateRoot = resolve(process.env.P2_STATE_DIR || '/tmp/factory-p2-state');
 const root = join(stateRoot, 'work');
 const phase = process.argv[2];
-const model = 'qwen2.5-coder:1.5b';
 const appPilot = process.argv[3]==='task-app-v1';
+const model = appPilot ? 'qwen2.5-coder:7b' : 'qwen2.5-coder:1.5b';
 const testPlan = appPilot ? APP_TEST_PLAN : P2_TEST_PLAN;
 const verifier = appPilot ? 'app-independent-F' : 'p2-independent-F';
 const checkName = appPilot ? 'Factory app pilot acceptance' : 'Factory live pilot acceptance';
 const appBranch = 'dot/app-factory-pilot';
-const expectedAppModel = 'd7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668';
+const expectedAppModel = 'dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364';
 const appGoal = 'Replace the placeholder with a new working JavaScript server. Use import {createServer} from "node:http". Call server.listen(Number(process.env.PORT || 3000), "127.0.0.1"). Implement these HTTP routes: GET /health returns status 200; GET / returns text/html with an input and button, and browser JavaScript using fetch("/api/tasks") for display and adding tasks. Use textContent for titles. GET /api/tasks returns application/json, an array in insertion order, initially []. POST /api/tasks reads JSON with a title, returns 400 for invalid JSON or blank title, or 201 JSON {id,title} and stores that item in memory with unique id. Use a bounded request body. Unknown routes return 404. Place the complete implementation in the candidate field, not the placeholder.';
 
 const runnerLimits = {timeoutMs: 60000, memoryMb: 256, cpus: 1, pids: 64, maxOutputBytes: 262144};
@@ -107,8 +107,8 @@ if (phase === 'repair') {
         ttl:60000,deadlineMs:300000,maxAttempts:2,maxReviewAttempts:4,
         execute:async(task,signal)=>{try{return await executeLiveRepository({spec,attemptId:task.attemptId,
           leaseToken:task.token,owner:task.worker,store,repositoryPath,root,
-          testPlan,
-          runnerLimits,imageDigest,providerConfig:{model,timeoutMs:120000},
+          testPlan:appPilot?{...testPlan,feedbackByCase:['start server from the module at the assigned 127.0.0.1 port; /health returns 200','serve HTML with input and button; browser JavaScript must call /api/tasks','return the initial empty list as JSON','reject blank titles with status 400','reject invalid JSON with status 400','return 201 with the saved item; GET returns both in order with distinct ids','return 404 for unknown routes']}:testPlan,
+          runnerLimits,imageDigest,providerConfig:{model,timeoutMs:appPilot?240000:120000},
           approvedRepositories:[repository],signal});}catch(error){
             await write('execution-failure.json',{name:error.name,message:error.message});
             console.error(JSON.stringify({phase:'B-execution-failed',name:error.name,message:error.message}));

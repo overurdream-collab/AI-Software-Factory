@@ -42,7 +42,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:11434/api/version
-          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:1.5b
+          "$RUNNER_TEMP/ollama/bin/ollama" pull qwen2.5-coder:7b
       - name: Generate and independently verify app
         run: node scripts/p2-live.mjs repair task-app-v1
       - name: Retain bounded pilot evidence
