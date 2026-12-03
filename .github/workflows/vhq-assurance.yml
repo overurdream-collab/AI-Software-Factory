@@ -1,0 +1,27 @@
+name: VHQ assurance tests
+on:
+  push:
+    branches: ['dot/vhq-assurance']
+  pull_request:
+    branches: ['feat/vhq-enterprise-ui']
+permissions:
+  contents: read
+jobs:
+  assurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify task dashboard, security and release policies
+        run: node --test vhq/*.test.mjs vhq/assurance/*.test.mjs
+      - name: Verify authenticated mobile browser flow and real evidence
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: |
+          npm install --no-save --ignore-scripts --no-package-lock playwright-core@1.62.1
+          node vhq/assurance/browser-smoke.mjs

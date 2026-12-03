@@ -9,7 +9,7 @@ import {getDeepSeekBalance} from './deepseek-direct.mjs';
 import {runPilot} from './opencode-pilot.mjs';
 import {prepareInteraction} from './interaction.mjs';
 const html=readFileSync(new URL('./dashboard.html',import.meta.url));
-export function createDashboard({registry,repository,token,expiresAt,clock=Date.now,pilotEnabled=false,pilotRunner=runPilot,modelLister=null,probeModel=null,deepseekBalance=getDeepSeekBalance,providerInspector=inspectProviders,routerPilot=runOpenRouterPilot,agentActivity=readAgentActivity,runtimeReader=readRuntime,testIntake=null}){
+export function createDashboard({registry,repository,token,expiresAt,clock=Date.now,pilotEnabled=false,pilotRunner=runPilot,modelLister=null,probeModel=null,deepseekBalance=getDeepSeekBalance,providerInspector=inspectProviders,routerPilot=runOpenRouterPilot,agentActivity=readAgentActivity,runtimeReader=readRuntime,testIntake=null,assurance=null}){
  if(typeof token!=='string'||token.length<32||!Number.isSafeInteger(expiresAt))throw Error('operator token and expiry required');
  const authorized=req=>{const a=Buffer.from(req.headers.authorization||'');const b=Buffer.from('Bearer '+token);return a.length===b.length&&timingSafeEqual(a,b)&&clock()<expiresAt;};
  let routerAttempted=false;
@@ -21,6 +21,26 @@ export function createDashboard({registry,repository,token,expiresAt,clock=Date.
    if(req.method==='GET'&&req.url==='/'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html);}
    if(req.method==='GET'&&['/dashboard.js','/dashboard.css'].includes(req.url)){res.writeHead(200,{'Content-Type':req.url.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});return res.end(readFileSync(new URL('.'+req.url,import.meta.url)));}
    if(!authorized(req))return send(401,{error:'unauthorized'});
+   if(req.method==='GET'&&req.url==='/api/assurance')return assurance?send(200,assurance.snapshot()):send(503,{error:'assurance-unconfigured'});
+   if(req.method==='GET'&&req.url.startsWith('/api/assurance/artifact?')){
+    const id=new URL(req.url,'http://localhost').searchParams.get('id');
+    const patch=assurance?.artifact?.(id);
+    if(patch==null)return send(404,{error:'artifact-not-found'});
+    res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="factory-candidate.patch"'});
+    return res.end(patch);
+   }
+   if(req.method==='POST'&&req.url==='/api/assurance'){
+    if(!assurance)return send(503,{error:'assurance-unconfigured'});
+    if(req.headers['content-type']!=='application/json')return send(415,{error:'json-required'});
+    let size=0;const parts=[];
+    for await(const chunk of req){size+=chunk.length;if(size>1024)return send(413,{error:'too-large'});parts.push(chunk);}
+    let body;
+    try{body=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{return send(400,{error:'invalid-json'});}
+    if(!body||Object.keys(body).length!==2||body.confirm!=='run-approved-profile'||!['coding','review'].includes(body.kind))
+     return send(400,{error:'approved-profile-required'});
+    const result=assurance.start(body.kind);
+    return send(result.error?409:202,result);
+   }
    if(req.method==='GET'&&req.url==='/api/status')return send(200,{repository,testIntakeEnabled:!!testIntake,additionalBudget:0,providers:pilotEnabled?'opencode-pilot-enabled':'not-connected',assignments:registry.list({grant:grant('read'),repository,now:clock()}).map(a=>({...a,pilot:registry.pilotStatus(a.id)}))});
    if(req.method==='POST'&&req.url==='/api/openrouter/pilot'){
     if(req.headers['content-type']!=='application/json')return send(415,{error:'json required'});

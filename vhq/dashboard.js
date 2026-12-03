@@ -77,7 +77,7 @@ $('probe-model').onclick=async()=>{const modelID=$('model').value;if(!openCodeRe
 $('models-refresh').onclick=async()=>{const b=$('models-refresh');b.disabled=true;try{await Promise.allSettled([refreshModels(),refreshProviders(),refreshDeepseek()]);setEngine('codex','غير متحقق','neutral');$('detail-codex').textContent='آخر بلاغ: نفاد الحصة؛ لا يوجد موصل فحص مباشر.';$('model-codex').replaceChildren(new Option('غير مربوط',''));}finally{b.disabled=false;}};
 $('kind').onchange=refreshModels;
 async function refresh(){try{const {ok,j,status}=await api('/api/status');if(!ok){$('status').textContent=status===401?'رمز الدخول غير صحيح أو انتهت صلاحيته':'فشل الاتصال HTTP '+status;$('tasks').replaceChildren();return;}$('test-intake-panel').hidden=!j.testIntakeEnabled;$('test-intake-submit').disabled=!j.testIntakeEnabled;$('status').textContent=j.repository+' | '+(j.providers==='opencode-pilot-enabled'?'OpenCode: اختبار مجاني مفعّل':'المحركات غير متصلة')+' | الميزانية الإضافية: $0';$('tasks').replaceChildren();for(const t of j.assignments){const a=document.createElement('article');a.textContent=t.goal+' — '+t.state+' — '+t.projectId;if(t.pilot){const p=document.createElement('p');p.textContent='اختبار الجمع المعزول: '+t.pilot.state+(t.pilot.evidence?.passed?' | اختبارات ناجحة: '+t.pilot.evidence.passed:'');a.append(p);}else if(j.providers==='opencode-pilot-enabled'&&t.projectId==='pilot'&&t.kind==='coding'&&t.state==='queued'&&!t.deps.length){const b=document.createElement('button');b.textContent='تشغيل اختبار الجمع بالنموذج المختار';b.onclick=async()=>{const modelID=$('model').value;if(!modelID){say('اختر النموذج أولاً');return;}if(!confirm('تشغيل اختبار جمع رقمين ثابت فقط؛ لا ترسل بيانات المشروع ولا تنفذ التكليف العام. لا تستخدم أرصدة مدفوعة.'))return;b.disabled=true;say('جارٍ اختبار المحرك...');try{const {ok,j}=await api('/api/pilot',{id:t.id,confirm:'synthetic-addition-only',modelID});say(ok?'نجح الاختبار المعزول؛ لم يتم تسليم مشروع':('توقف الاختبار: '+(j.error||j.state)));}catch{say('انقطع الاتصال؛ راجع الحالة ولا تكرر التنفيذ');}await refresh();await refreshModels();};a.append(b);}$('tasks').append(a);}}catch{$('status').textContent='الاتصال غير متاح';$('tasks').replaceChildren();}}
-$('connect').onclick=()=>{token=$('token').value.trim();$('token').value='';refresh();$('models-refresh').onclick();refreshAgents();refreshRuntime();clearInterval(runtimeTimer);runtimeTimer=setInterval(refreshRuntime,10000);};$('refresh').onclick=refresh;
+$('connect').onclick=()=>{token=$('token').value.trim();$('token').value='';refresh();$('models-refresh').onclick();refreshAgents();refreshRuntime();refreshAssurance();clearInterval(runtimeTimer);runtimeTimer=setInterval(refreshRuntime,10000);};$('refresh').onclick=refresh;
 $('goal').oninput=()=>{pending=null;};
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 $('voice').disabled=!Speech;
@@ -86,3 +86,83 @@ $('submit').onclick=async()=>{if(busy)return;if(!token){say('أدخل رمز ا�
 
 let testTaskId=null;
 $('test-intake-submit').onclick=async()=>{if(!token||!confirm('تسجيل مهمة اصطناعية ثابتة في قاعدة الاختبار فقط؟ لا يبدأ التنفيذ.'))return;const b=$('test-intake-submit');b.disabled=true;testTaskId??='vhq-test-'+crypto.randomUUID();try{const {ok,j}=await api('/api/test-intake',{id:testTaskId,confirm:'isolated-synthetic-task'});$('test-intake-result').textContent=ok?j.id+' | '+j.disposition+' | '+j.state+' | '+j.database:'لم يثبت الحفظ؛ أعد التحقق بنفس المعرف '+testTaskId;await refreshRuntime();}catch{$('test-intake-result').textContent='نتيجة غير مؤكدة؛ المعرف '+testTaskId;}finally{b.disabled=false;}};
+
+const assuranceLabels={running:'جارٍ التنفيذ',complete:'اكتملت المهمة',blocked:'موقوف',pass:'ناجح',fail:'لم يجتز',ready:'جاهز ضمن نطاق التجربة','not-ready':'غير جاهز'};
+let assuranceBusy=false,assuranceTimer=null;
+const assuranceText=(parent,tag,txt,cls)=>{const el=document.createElement(tag);el.textContent=txt;if(cls)el.className=cls;parent.append(el);return el;};
+function renderAssurance(j){
+ const root=$('assurance-jobs');
+ root.replaceChildren();$('assurance-context').textContent=j.repository+' | '+j.revision.slice(0,12)+' | مراجعة تجريبية فقط، ليست اعتماداً للنشر.';
+ const reviewRunning=j.jobs.some(x=>x.kind==='review'&&x.state==='running');
+ const codingRunning=j.jobs.some(x=>x.kind==='coding'&&x.state==='running');
+ $('assurance-review').disabled=reviewRunning||assuranceBusy;
+ $('assurance-coding').disabled=!j.codingConfigured||codingRunning||assuranceBusy;
+ $('assurance-coding').textContent=j.codingConfigured?'شغّل الوكيل البرمجي':'الوكيل البرمجي: البيئة غير مفعّلة';
+ $('assurance-coding').title=j.codingConfigured?'نطاق تجريبي ثابت؛ تكاليف النموذج صفر':'الوكيل البرمجي يحتاج تفعيل Docker وOllama محلياً.';
+ if(!j.jobs.length)assuranceText(root,'p','لا توجد نتائج بعد. شغّل الفحص من الزر أعلاه.');
+ for(const job of j.jobs){
+  const a=document.createElement('article');a.className='assurance-job';root.append(a);
+  assuranceText(a,'h3',(job.kind==='review'?'مراجعة الجودة والأمان':'تنفيذ برمجي تجريبي')+' · '+(assuranceLabels[job.state]||job.state));
+  assuranceText(a,'small',new Date(job.created).toLocaleString('ar-YE')+' · '+job.id.slice(0,8),'assurance-meta');
+  function card(title,record){
+   if(!record)return;
+   const s=document.createElement('section');s.className='assurance-result';a.append(s);
+   const h=assuranceText(s,'strong',title+' · '+(assuranceLabels[record.status]||record.status));
+   h.dataset.verdict=record.status;
+   if(record.summary)assuranceText(s,'p',record.summary);
+   if(Array.isArray(record.checks)){const ul=document.createElement('ul');s.append(ul);
+    for(const row of record.checks){
+     const item=assuranceText(ul,'li',(assuranceLabels[row.status]||row.status)+' · '+(row.summary||row.id));
+     if(Array.isArray(row.findings))for(const finding of row.findings.slice(0,12)){
+      assuranceText(item,'small',' '+[finding.path,finding.line,finding.rule||finding.id].filter(v=>v!=null).join(' · '),'assurance-meta');
+     }
+    }
+   }
+   if(record.evidenceUrl?.startsWith('https://github.com/overurdream-collab/AI-Software-Factory/actions/runs/')){
+    const l=assuranceText(s,'a','دليل الاختبار على GitHub');l.href=record.evidenceUrl;l.target='_blank';l.rel='noopener noreferrer';
+   }
+  }
+  if(job.result?.reason)assuranceText(a,'p',job.result.reason);
+  if(job.kind==='review'){
+   card('وكيل الجودة',job.result?.qa);card('وكيل الأمان',job.result?.security);
+   card('قرار وكيل الإصدار',job.result?.release);card('الإصدار الإنتاجي',job.result?.production);
+  }else{
+   card('الوكيل البرمجي',job.result);
+   if(job.result?.artifactAvailable){
+    const button=assuranceText(a,'button','حمّل التعديل للمراجعة','secondary');button.type='button';
+    button.onclick=async()=>{
+     try{
+      const response=await fetch('/api/assurance/artifact?id='+encodeURIComponent(job.id),{headers:{Authorization:'Bearer '+token}});
+      if(!response.ok)throw Error('download');
+      const href=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+      link.download='factory-candidate.patch';link.href=href;link.click();setTimeout(()=>URL.revokeObjectURL(href),1000);
+     }catch{$('assurance-notice').textContent='تعذّر تنزيل التعديل. تحقّق من رمز الجلسة.';}
+    };
+   }
+  }
+ }
+ clearTimeout(assuranceTimer);
+ if(reviewRunning||codingRunning)assuranceTimer=setTimeout(refreshAssurance,2200);
+}
+async function refreshAssurance(){
+ if(!token){$('assurance-notice').textContent='أدخل رمز المشغّل أولاً.';return;}
+ try{
+  const {ok,j,status}=await api('/api/assurance');
+  if(!ok){$('assurance-review').disabled=true;$('assurance-coding').disabled=true;$('assurance-jobs').replaceChildren();
+   $('assurance-notice').textContent=status===401?'الرمز غير صالح أو منتهي.':'لا يمكن قراءة سجل الوكلاء.';return;}
+  renderAssurance(j);
+ }catch{$('assurance-notice').textContent='تعذر الاتصال. حدّث الحالة للتحقق من المهام المحفوظة.';}
+}
+async function startAssurance(kind){
+ if(assuranceBusy||!token)return;
+ assuranceBusy=true;$('assurance-review').disabled=true;$('assurance-coding').disabled=true;
+ $('assurance-notice').textContent='جارٍ تسجيل المهمة…';
+ try{
+  const {ok,j}=await api('/api/assurance',{kind,confirm:'run-approved-profile'});
+  $('assurance-notice').textContent=ok?'بدأ التنفيذ. تظهر النتيجة والأدلة هنا.':j.error==='already-running'?'توجد مهمة من النوع نفسه قيد التشغيل.':'المهمة غير متاحة في هذه البيئة.';
+ }catch{$('assurance-notice').textContent='الاتصال انقطع؛ تحقّق من سجل المهام قبل إعادة الطلب.';}
+ finally{assuranceBusy=false;await refreshAssurance();}
+}
+$('assurance-review').onclick=()=>startAssurance('review');
+$('assurance-coding').onclick=()=>{if(confirm('تشغيل مهمة برمجية تجريبية ثابتة داخل Docker؟ لن تُنشر أي تغييرات.'))void startAssurance('coding');};
+$('assurance-refresh').onclick=refreshAssurance;

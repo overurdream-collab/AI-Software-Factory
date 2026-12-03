@@ -4,6 +4,11 @@ import {createDashboard} from './dashboard-server.mjs';
 import {randomBytes} from 'node:crypto';
 import {openPostgresRuntime} from './postgres-runtime.mjs';
 import {openTestIntake} from './test-intake-runtime.mjs';
+import {openAssurance} from './assurance/service.mjs';
+import {createCodingDispatch} from './assurance/coding-dispatch.mjs';
+import {fileURLToPath} from 'node:url';
+const dashboardPort=Number(process.env.VHQ_PORT||8787);
+if(!Number.isInteger(dashboardPort)||dashboardPort<1024||dashboardPort>65535)throw Error('invalid VHQ_PORT');
 const expiresAt=Date.now()+3600000;
 const testMode=process.env.VHQ_TEST_INTAKE_MODE==='1';
 const backend=process.env.VHQ_RUNTIME_BACKEND||'sqlite';
@@ -13,6 +18,9 @@ const testIntake=testMode?await openTestIntake({expiresAt}):null;
 const postgres=backend==='postgres'?await openPostgresRuntime():null;
 const token=randomBytes(32).toString('hex');
 const registry=openRegistry(process.env.VHQ_DB||'vhq-local.sqlite');
+const repositoryPath=fileURLToPath(new URL('..',import.meta.url));
+const dispatch=process.env.VHQ_CODING_PILOT==='1'?createCodingDispatch({repositoryPath,imageDigest:process.env.VHQ_CODING_IMAGE_DIGEST}):null;
+const assurance=openAssurance({repositoryPath,databasePath:process.env.VHQ_ASSURANCE_DB||'vhq-assurance.sqlite',dispatch});
 const observations={'deepseek-v4.1-flash-free':'quota-reported'};
 let probing=false;
 async function probeModel(modelID){
@@ -22,6 +30,6 @@ async function probeModel(modelID){
  catch(e){const state=['http-status-429','http-quota-or-rate-limit','http-status-402'].includes(e.message)?'quota-reported':e.name==='TimeoutError'?'timeout-unknown':'attempt-blocked';observations[modelID]=state;return {modelID,state};}
  finally{probing=false;}
 }
-const server=createDashboard({registry,...(testIntake?{runtimeReader:testIntake.read,testIntake:testIntake.submit}:postgres?{runtimeReader:postgres.read}:{}),repository:'overurdream-collab/AI-Software-Factory',token,probeModel,modelLister:kind=>listHttpModels({kind,observations}),pilotRunner:async modelID=>{try{const result=await runHttpPilot({modelID,onStage:stage=>console.log('VHQ HTTP:',stage)});observations[modelID]='verified-response';return result;}catch(e){observations[modelID]=e.message==='http-status-429'?'quota-reported':'attempt-blocked';throw e;}},pilotEnabled:process.env.VHQ_ENABLE_FREE_PILOT==='1'&&!!process.env.VHQ_OPENCODE_PASSWORD,expiresAt});
-server.listen(8787,'127.0.0.1',()=>{console.log('Runtime backend: '+(testMode?'postgres isolated test':backend));console.log('Open http://127.0.0.1:8787');console.log('Local operator token (expires in 1 hour; do not share): '+token);});
-for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close(async()=>{try{await testIntake?.close();await postgres?.close();}finally{registry.close();}}));
+const server=createDashboard({registry,assurance,...(testIntake?{runtimeReader:testIntake.read,testIntake:testIntake.submit}:postgres?{runtimeReader:postgres.read}:{}),repository:'overurdream-collab/AI-Software-Factory',token,probeModel,modelLister:kind=>listHttpModels({kind,observations}),pilotRunner:async modelID=>{try{const result=await runHttpPilot({modelID,onStage:stage=>console.log('VHQ HTTP:',stage)});observations[modelID]='verified-response';return result;}catch(e){observations[modelID]=e.message==='http-status-429'?'quota-reported':'attempt-blocked';throw e;}},pilotEnabled:process.env.VHQ_ENABLE_FREE_PILOT==='1'&&!!process.env.VHQ_OPENCODE_PASSWORD,expiresAt});
+server.listen(dashboardPort,'127.0.0.1',()=>{console.log('Runtime backend: '+(testMode?'postgres isolated test':backend));console.log('Open http://127.0.0.1:'+dashboardPort+'/#assurance');console.log('Local operator token (expires in 1 hour; do not share): '+token);});
+for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close(async()=>{try{await testIntake?.close();await postgres?.close();}finally{assurance.close();registry.close();}}));
