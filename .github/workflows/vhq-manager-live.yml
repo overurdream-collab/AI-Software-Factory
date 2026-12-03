@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[react-only]') && '["react-proof"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter-proof"]' || contains(github.event.head_commit.message, '[build-only]') && '["build-proof"]' || '["react-proof","flutter-proof","build-proof"]') }}
+        profile: ${{ fromJSON(contains(github.event.head_commit.message, '[multi-only]') && '["multi-proof"]' || contains(github.event.head_commit.message, '[react-only]') && '["react-proof"]' || contains(github.event.head_commit.message, '[flutter-only]') && '["flutter-proof"]' || contains(github.event.head_commit.message, '[build-only]') && '["build-proof"]' || '["react-proof","flutter-proof","build-proof","multi-proof"]') }}
     env:
       PROFILE: ${{ matrix.profile }}
       CHROME_BIN: /usr/bin/google-chrome
@@ -32,12 +32,15 @@ jobs:
       - name: Build matching independent framework image
         if: matrix.profile != 'build-proof'
         run: |
-          framework="${PROFILE%-proof}"
-          docker build -t vhq-manager-"$framework":verified "vhq/frontend/$framework"
-          image_id=$(docker image inspect --format '{{.Id}}' vhq-manager-"$framework":verified)
-          echo "VHQ_FRONTEND_${framework^^}_IMAGE=$image_id" >> "$GITHUB_ENV"
+          frameworks="${PROFILE%-proof}"
+          if [ "$PROFILE" = multi-proof ]; then frameworks='react flutter'; fi
+          for framework in $frameworks; do
+            docker build -t vhq-manager-"$framework":verified "vhq/frontend/$framework"
+            image_id=$(docker image inspect --format '{{.Id}}' vhq-manager-"$framework":verified)
+            echo "VHQ_FRONTEND_${framework^^}_IMAGE=$image_id" >> "$GITHUB_ENV"
+          done
       - name: Prepare isolated build pilot runtime
-        if: matrix.profile == 'build-proof'
+        if: matrix.profile == 'build-proof' || matrix.profile == 'multi-proof'
         run: |
           docker pull node:22-alpine
           image=$(docker image inspect --format '{{index .RepoDigests 0}}' node:22-alpine)

@@ -6,8 +6,12 @@ import {join} from 'node:path';
 import {once} from 'node:events';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-const profile=process.argv[2];assert.ok(['react-proof','flutter-proof','build-proof'].includes(profile));
-const expected={ 'react-proof':'StatusBadge.tsx','flutter-proof':'status_badge.dart','build-proof':'factory-candidate.patch'}[profile];
+const profile=process.argv[2];
+const files={
+ 'react-proof':['StatusBadge.tsx'],'flutter-proof':['status_badge.dart'],'build-proof':['factory-candidate.patch'],
+ 'multi-proof':['StatusBadge.tsx','status_badge.dart','factory-candidate.patch']
+ }[profile];
+assert.ok(files);
 const work=await mkdtemp(join(tmpdir(),'vhq-manager-browser-'));
 const port=18894,child=spawn(process.execPath,['vhq/start-dashboard.mjs'],{
  stdio:['ignore','pipe','pipe'],env:{...process.env,VHQ_MANAGER_LOCAL:'1',VHQ_MANAGER_DB:join(work,'manager.sqlite'),
@@ -30,7 +34,7 @@ try{
  const origin='http://127.0.0.1:'+port;
  await page.goto(origin+'/#manager-inbox');await signIn();
  await page.locator('#manager-submit:enabled').waitFor();await page.locator('#manager-profile').selectOption(profile);
- const brief='Qualify the selected approved pilot. Produce '+expected+' using its trusted worker and independently verify the file, inspect it defensively, and deliver only for local review. Do not publish or merge.';
+ const brief='Qualify the selected approved pilot. Produce '+files.join(', ')+' using the trusted workers and independently verify the file, inspect it defensively, and deliver only for local review. Do not publish or merge.';
  await page.locator('#manager-brief').fill(brief);await page.locator('#manager-submit').click();
  await page.locator('#manager-list .assurance-job').first().waitFor();
  const h={authorization:'Bearer '+token};
@@ -50,16 +54,19 @@ try{
  console.log('manager state',JSON.stringify({id,profile,state:order?.state,attempts:order?.attempts,reason:order?.reason,execution:order?.execution}));
  assert.equal(order.state,'completed');
  const work=(await requests('/api/work-orders')).orders;
- assert.equal(work.length,1);assert.equal(work[0].state,'completed');
- assert.equal(work[0].id,order.execution.steps.find(x=>['B','G'].includes(x.role)).orderId);
- assert.deepEqual(order.execution.steps.map(x=>[x.role,x.state]),[[profile==='build-proof'?'B':'G','passed'],['S','passed'],['F','passed'],['C','passed']]);
+ assert.equal(work.length,files.length);assert.ok(work.every(x=>x.state==='completed'));
+ const stages=order.execution.steps, workers=stages.filter(x=>['B','G'].includes(x.role));
+ assert.equal(workers.length,files.length);
+ assert.deepEqual(work.map(x=>x.id).sort(),workers.map(x=>x.orderId).sort());
+ assert.deepEqual(stages.filter(x=>!['B','G'].includes(x.role)).map(x=>[x.role,x.state]),[['S','passed'],['F','passed'],['C','passed']]);
  const {receipt}=order.execution;
  assert.equal(receipt.method,'local-download');assert.equal(receipt.published,false);assert.equal(receipt.merged,false);
- assert.equal(receipt.artifacts.length,1);
- const item=receipt.artifacts[0];assert.equal(item.filename,expected);
- const download=await page.request.get(origin+'/api/manager/artifact?id='+id+'&job='+item.workerJobId,{headers:h});
- assert.equal(download.status(),200);
- assert.equal(createHash('sha256').update(await download.body()).digest('hex'),item.sha256);
+ assert.deepEqual(receipt.artifacts.map(i=>i.filename).sort(),[...files].sort());
+ for(const item of receipt.artifacts){
+  const download=await page.request.get(origin+'/api/manager/artifact?id='+id+'&job='+item.workerJobId,{headers:h});
+  assert.equal(download.status(),200);
+  assert.equal(createHash('sha256').update(await download.body()).digest('hex'),item.sha256);
+ }
  await page.reload();await signIn();await page.locator('#manager-list .assurance-job').first().waitFor();
  assert.equal((await requests(orderURL)).state,'completed');assert.deepEqual(errors,[]);
  console.log('manager-browser verified',profile,'one manager order, real model plan, real worker, security, F gate, verified C local delivery and UI reload');
