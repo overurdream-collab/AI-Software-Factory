@@ -155,7 +155,7 @@ export function createCodingDispatch({repositoryPath,imageDigest,sourceRevision=
    if(intent)await writeFile(intentPath,JSON.stringify(intent)+'\n',{mode:0o600});
    phase='repair';
    const run=await execute(process.execPath,['scripts/p2-live.mjs','repair','task-app-v1'],{
-    cwd:checkout,env:{...env,GITHUB_REF_NAME:baseBranch,P2_BASE_BRANCH:baseBranch,P2_EXPECTED_SOURCE_REVISION:sourceRevision,P2_STATE_DIR:stateDir,P2_IMAGE_DIGEST:imageDigest,...(intent?{P2_TASK_INTENT_FILE:intentPath}:{})},ms:1200000});
+    cwd:checkout,env:{...env,GITHUB_REF_NAME:baseBranch,P2_BASE_BRANCH:baseBranch,P2_EXPECTED_SOURCE_REVISION:sourceRevision,P2_STATE_DIR:stateDir,P2_IMAGE_DIGEST:imageDigest,...(intent?{P2_TASK_INTENT_FILE:intentPath}:{})},ms:1680000});
    if(run.killed){interrupted=true;return safe('blocked','runtime-interrupted','تم إيقاف العامل عند تجاوز حدود التنفيذ؛ راجع العزل قبل التكرار.');}
    if(run.code!==0){
     let reason='repair-not-accepted', progress=null;
